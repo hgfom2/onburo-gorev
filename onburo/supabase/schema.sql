@@ -686,3 +686,10 @@ create policy tasks_insert on tasks for insert to authenticated with check (
       and template_id is null and group_id is null and rule_id is null
       and created_by = auth.uid()
       and assignee is null));
+
+
+-- ===== v16: grup güncelleme yetkisi, replica identity =====
+drop policy groups_update on beo_groups;
+create policy groups_update on beo_groups for update to authenticated
+  using (my_role() in ('admin','supervisor')) with check (my_role() in ('admin','supervisor'));
+alter table tasks replica identity full;
