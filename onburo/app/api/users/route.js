@@ -1,8 +1,9 @@
 import { createClient } from '@supabase/supabase-js';
+import { noStoreFetch } from '../../../lib/nostore';
 
 export const dynamic = 'force-dynamic';
 
-const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: noStoreFetch } });
 const ROLES = ['admin', 'supervisor', 'receptionist'];
 const userOk = u => /^[a-z0-9._-]{3,30}$/.test(u);
 const pinOk = p => /^\d{4,6}$/.test(p);
