@@ -78,7 +78,7 @@ export function GroupsScreen({ c, Tasks, Head }) {
             </div>}
           </div>
           <Details g={g} />
-          <WristNote g={g} onSaved={() => { toast('Bileklik ve not kaydedildi.'); c.bump(); }} />
+          <WristNote g={g} readOnly={!c.isMgr} onSaved={() => { toast('Bileklik ve not kaydedildi.'); c.bump(); }} />
           {open && c.isMgr && <div className="group-tasks"><Tasks g={g} base={c} /></div>}
         </article>
       );
@@ -114,7 +114,7 @@ function Details({ g }) {
 }
 
 /* Bileklik rengi ve not: resepsiyonistler de güncelleyebilir */
-function WristNote({ g, onSaved }) {
+function WristNote({ g, onSaved, readOnly }) {
   const [w, setW] = useState(g.wristband || ''); const [n, setN] = useState(g.note || '');
   useEffect(() => { setW(g.wristband || ''); setN(g.note || ''); }, [g.wristband, g.note]);
   const dirty = w !== (g.wristband || '') || n !== (g.note || '');
@@ -123,6 +123,7 @@ function WristNote({ g, onSaved }) {
     const { error } = await supabase.from('beo_groups').update({ wristband: w.trim() || null, note: n.trim() || null }).eq('id', g.id);
     if (error) toast('Kaydedilemedi: ' + errText(error), { error: true }); else onSaved();
   };
+  if (readOnly) return (g.wristband || g.note) ? <div className="meta" style={{ marginTop: 6 }}>{g.wristband && <span><b>Bileklik:</b> {g.wristband}</span>}{g.wristband && g.note && ' · '}{g.note && <span><b>Not:</b> {g.note}</span>}</div> : null;
   return (
     <form className="wrist" onSubmit={save}>
       <Field label="Bileklik rengi"><input value={w} onChange={e => setW(e.target.value)} /></Field>

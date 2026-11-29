@@ -5,6 +5,7 @@ import { todayStr, opDayStr, addDays, monday, SHIFT_END, NIGHT_END, dateOf, shif
 import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
 import { AuditScreen } from './audit';
+import { NotifyPrompt, notifyAssigned } from './notify';
 import { TASK_SELECT, itemsOf, cashOf, ItemsList, ItemsEditor, CashInfo, CashForm } from './checklist';
 import { Shell, PAGES, allowed, useHashPage } from './shell';
 import { Icon, Modal, Menu, Field, Segmented, SearchBox, Msg, Loading, LoadError, Empty, Toasts, AskHost, toast, ask, errText, useModalClean } from './ui';
@@ -310,7 +311,7 @@ function Main() {
     let timer;
     const kick = () => { clearTimeout(timer); timer = setTimeout(() => setVer(v => v + 1), 800); };
     const ch = supabase.channel('live-tasks')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, p => { notifyAssigned(p, session.user.id); kick(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_notes' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_items' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cash_handovers' }, kick)
@@ -376,6 +377,7 @@ function Main() {
     <>
       <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={ROLES[me.role]} unCount={unCount} onSignOut={signOut}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
+        <NotifyPrompt />
         {page === 'mine' && <Mine c={c} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'handover' && <><PageHead page="handover" sub="Bir sonraki vardiyaya bırakılan notlar" /><HandoverScreen c={c} /></>}
