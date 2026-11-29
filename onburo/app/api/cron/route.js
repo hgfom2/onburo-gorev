@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { noStoreFetch } from '../../../lib/nostore';
 import { todayStr, addDays, occursOn, dueFor, fmtDT } from '../../../lib/util';
 
 export const dynamic = 'force-dynamic';
@@ -10,13 +11,15 @@ export async function GET(req) {
   if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`)
     return new Response('Yetkisiz', { status: 401 });
 
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { global: { fetch: noStoreFetch } });
   const today = todayStr();
   const isLate = t => (t.due_at ? new Date(t.due_at) < new Date() : t.due_date < today); // C vardiyası ertesi sabah 08:00'de biter
 
   // 1) Tekrarlayan şablonlardan bugünün görevlerini üret.
   //    Telafi: son 3 günde şablondan hiç görev üretilmemiş bir gün varsa (cron o gün çalışmamıştır) o gün de üretilir.
-  const { data: tpls } = await db.from('templates').select('*').eq('active', true);
+  const { data: tpls, error: tplError } = await db.from('templates').select('*').eq('active', true);
+  // Hata yutulmasın: Vercel kaydında 500 görünsün
+  if (tplError) { console.error('cron: şablonlar okunamadı', tplError.message); return Response.json({ error: tplError.message }, { status: 500 }); }
   const mk = (t, d) => ({
     title: t.title, description: t.description, category_id: t.category_id, shift: t.shift,
     assignee: t.assignee, kind: t.kind || 'normal', due_date: d, due_at: dueFor(t, d), template_id: t.id
@@ -28,7 +31,8 @@ export async function GET(req) {
   const catchUp = [];
   for (let k = 3; k >= 1; k--) { const d = addDays(today, -k); if (!haveDays.has(d)) catchUp.push(d); }
   const rows = [...catchUp, ...days].flatMap(d => (tpls || []).filter(t => occursOn(t, d)).map(t => mk(t, d)));
-  if (rows.length) await db.from('tasks').upsert(rows, { onConflict: 'template_id,due_date', ignoreDuplicates: true });
+  const { error: genError } = rows.length ? await db.from('tasks').upsert(rows, { onConflict: 'template_id,due_date', ignoreDuplicates: true }) : {};
+  if (genError) console.error('cron: görevler üretilemedi', genError.message);
   await db.from('audit_log').delete().lt('at', new Date(Date.now() - 365 * 24 * 3600e3).toISOString()); // denetim kayıtları bir yıl saklanır
   await db.from('login_attempts').delete().lt('at', new Date(Date.now() - 24 * 3600e3).toISOString()); // eski giriş denemelerini temizle
 
@@ -56,5 +60,5 @@ export async function GET(req) {
       if (r.ok) sent++;
     }
   }
-  return Response.json({ today, generated: rows.length, caughtUp: catchUp, emails: sent });
+  return Response.json({ today, generated: genError ? 0 : rows.length, caughtUp: catchUp, emails: sent, error: genError?.message }, { status: genError ? 500 : 200 });
 }

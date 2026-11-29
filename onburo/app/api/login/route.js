@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { noStoreFetch } from '../../../lib/nostore';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,7 @@ export async function POST(req) {
   if (!u || !pin) return Response.json({ error: 'Kullanıcı adı ve PIN girin.' }, { status: 400 });
 
   // Deneme sınırı: kullanıcı başına 15 dakikada 5, IP başına 20 hatalı deneme. Veritabanı hatasında giriş engellenmez.
-  const admin = process.env.SUPABASE_SERVICE_ROLE_KEY ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }) : null;
+  const admin = process.env.SUPABASE_SERVICE_ROLE_KEY ? createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false }, global: { fetch: noStoreFetch } }) : null;
   const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'yok';
   const keys = [`u:${u}`, `ip:${ip}`];
   const since = new Date(Date.now() - 15 * 60e3).toISOString();
@@ -20,7 +21,7 @@ export async function POST(req) {
       return Response.json({ error: 'Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.' }, { status: 429 });
   }
 
-  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, { auth: { persistSession: false }, global: { fetch: noStoreFetch } });
   const { data, error } = await sb.auth.signInWithPassword({ email: `${u}@onburo.local`, password: `${pin}${pepper}` });
   if (error || !data.session) {
     if (admin) await admin.from('login_attempts').insert(keys.map(key => ({ key })));
