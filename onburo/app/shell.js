@@ -1,0 +1,88 @@
+'use client';
+/* Uygulama kabuğu: masaüstünde sol menü; tablet ve telefonda üst başlık + alt sekme çubuğu. */
+import { useEffect, useState } from 'react';
+import { Icon, Modal } from './ui';
+
+// Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
+export const PAGES = {
+  mine: { label: 'Görevlerim', short: 'Görevlerim', group: 'Günlük' },
+  shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
+  handover: { label: 'Devir notları', short: 'Devir', group: 'Günlük' },
+  request: { label: 'Talep / Takip', short: 'Talep', group: 'Günlük' },
+  groups: { label: 'Gruplar', short: 'Gruplar', group: 'Günlük' },
+  manage: { label: 'Görev ekle', group: 'Planlama', need: 'mgr' },
+  un: { label: 'Atanmamış', group: 'Planlama', need: 'mgr' },
+  report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
+  users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
+  audit: { label: 'Denetim', group: 'Sistem', need: 'admin' },
+};
+const BOTTOM = ['mine', 'shift', 'handover', 'request'];
+export const allowed = (key, isMgr, isAdmin) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin));
+
+/* Açık sayfa adres çubuğunda (#shift gibi) tutulur: yenileme ve geri tuşu aynı sayfaya döner */
+export function useHashPage() {
+  const read = () => (typeof window === 'undefined' ? '' : window.location.hash.slice(1));
+  const [page, setPage] = useState(() => read() || 'mine');
+  useEffect(() => {
+    const on = () => { setPage(read() || 'mine'); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return page;
+}
+
+export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, onSignOut, children }) {
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { setMenu(false); }, [page]);
+  useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
+
+  const keys = Object.keys(PAGES).filter(k => allowed(k, isMgr, isAdmin));
+  const link = (k, short) => (
+    <a key={k} href={`#${k}`} className="navlink" aria-current={page === k ? 'page' : undefined} onClick={() => setMenu(false)}>
+      <Icon name={k} />
+      <span>{short ? PAGES[k].short : PAGES[k].label}</span>
+      {k === 'un' && unCount > 0 && <span className="count" aria-label={`${unCount} atanmamış görev`}>{unCount}</span>}
+    </a>
+  );
+  const sections = [...new Set(keys.map(k => PAGES[k].group))].map(g => (
+    <div key={g} className="navgroup">
+      <div className="navtitle">{g}</div>
+      {keys.filter(k => PAGES[k].group === g).map(k => link(k))}
+    </div>
+  ));
+  const user = (
+    <div className="userbox">
+      <div><b>{userName}</b><span>{roleName}</span></div>
+      <button type="button" className="btn ghost sm" onClick={onSignOut}><Icon name="out" size={16} />Çıkış</button>
+    </div>
+  );
+
+  return (
+    <div className="shell">
+      <a className="skip" href="#icerik" onClick={e => { e.preventDefault(); document.getElementById('icerik').focus(); }}>İçeriğe geç</a>
+      <aside className="sidebar">
+        <div className="brand"><span className="logo" aria-hidden="true">◆</span><div><b>Grand Sapphire</b><span>Önbüro Görevler</span></div></div>
+        <nav aria-label="Ana menü">{sections}</nav>
+        {user}
+      </aside>
+      <header className="topbar">
+        <span className="logo" aria-hidden="true">◆</span>
+        <div><b>Grand Sapphire</b><span>{userName}</span></div>
+      </header>
+      <main id="icerik" tabIndex={-1}>{children}</main>
+      <nav className="bottombar" aria-label="Hızlı menü">
+        {BOTTOM.map(k => link(k, true))}
+        <button type="button" className="navlink" aria-haspopup="dialog" aria-current={BOTTOM.includes(page) ? undefined : 'page'} onClick={() => setMenu(true)}>
+          <Icon name="menu" /><span>Menü</span>
+          {isMgr && unCount > 0 && <span className="count" aria-hidden="true">{unCount}</span>}
+        </button>
+      </nav>
+      {menu && (
+        <Modal title="Menü" onClose={() => setMenu(false)} size="sm">
+          <nav className="sheetnav" aria-label="Tüm sayfalar">{sections}</nav>
+          {user}
+        </Modal>
+      )}
+    </div>
+  );
+}

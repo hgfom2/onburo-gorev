@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fmtDT } from '../lib/util';
+import { Loading, LoadError, Empty, errText } from './ui';
 
 const TABLES = { tasks: 'Görev', templates: 'Şablon', profiles: 'Kullanıcı', beo_groups: 'Grup', group_rules: 'Grup kuralı', task_items: 'Alt madde', cash_handovers: 'Kasa devri' };
 const ACTIONS = { INSERT: 'Eklendi', UPDATE: 'Değiştirildi', DELETE: 'Silindi' };
@@ -15,20 +16,21 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 export function AuditScreen({ c }) {
   const [rows, setRows] = useState(null); const [table, setTable] = useState('');
-  const [more, setMore] = useState(false); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [more, setMore] = useState(false); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const PAGE = 100;
 
   const load = async (before) => {
-    setBusy(true); setErr('');
+    setBusy(true); setErr(null);
     let q = supabase.from('audit_log').select('*').order('id', { ascending: false }).limit(PAGE);
     if (table) q = q.eq('table_name', table);
     if (before) q = q.lt('id', before);
     const { data, error } = await q;
     setBusy(false);
-    if (error) { setErr('Kayıtlar yüklenemedi: ' + error.message); return; }
+    if (error) { setErr(error); return; }
     setRows(r => (before ? [...(r || []), ...data] : data)); setMore(data.length === PAGE);
   };
-  useEffect(() => { load(); }, [table, c.ver]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(); }, [table, c.ver]); // filtre değişince baştan yükle
+  const pick = v => { setRows(null); setTable(v); }; // eslint-disable-line react-hooks/exhaustive-deps
 
   const val = v => {
     if (v === null || v === undefined || v === '') return '—';
@@ -47,29 +49,28 @@ export function AuditScreen({ c }) {
   };
 
   return (<>
-    <h2>Denetim kaydı</h2>
-    <div className="bar">
-      <select value={table} onChange={e => setTable(e.target.value)} aria-label="Kayıt türü">
+    <div className="toolbar">
+      <select value={table} onChange={e => pick(e.target.value)} aria-label="Kayıt türü">
         <option value="">Tüm kayıtlar</option>
         {Object.entries(TABLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>
-      <span className="meta">Kayıtlar bir yıl saklanır. Günlük otomatik üretilen görevler kaydedilmez.</span>
     </div>
-    {err && <div className="err">{err}</div>}
-    {rows && !rows.length && <p className="empty">Kayıt yok.</p>}
+    {err && (rows ? <div className="notice is-warn" role="alert">Kayıtlar yüklenemedi: {errText(err)}</div> : <LoadError error={err} onRetry={() => load()} />)}
+    {!rows && !err && <Loading rows={4} />}
+    {rows && !rows.length && <Empty title="Kayıt yok" />}
     {!!rows?.length && (
-      <table>
+      <table className="rtable">
         <thead><tr><th>Zaman</th><th>Kim</th><th>İşlem</th><th>Kayıt</th></tr></thead>
         <tbody>{rows.map(r => (
           <tr key={r.id}>
-            <td>{fmtDT(r.at)}</td>
-            <td>{r.actor_name || (r.actor ? c.names[r.actor] : '') || 'Sistem'}</td>
-            <td>{ACTIONS[r.action]} · {TABLES[r.table_name] || r.table_name}</td>
-            <td style={{ whiteSpace: 'normal' }}>{r.label || '—'}{detail(r)}</td>
+            <td className="nowrap" data-label="Zaman">{fmtDT(r.at)}</td>
+            <td data-label="Kim">{r.actor_name || (r.actor ? c.names[r.actor] : '') || 'Sistem'}</td>
+            <td data-label="İşlem">{ACTIONS[r.action]} · {TABLES[r.table_name] || r.table_name}</td>
+            <td className="lead">{r.label || '—'}{detail(r)}</td>
           </tr>))}
         </tbody>
       </table>
     )}
-    {more && <div style={{ marginTop: 12 }}><button className="btn ghost" disabled={busy} onClick={() => load(rows[rows.length - 1].id)}>{busy ? 'Yükleniyor…' : 'Daha eski kayıtlar'}</button></div>}
+    {more && <div className="actions"><button type="button" className="btn ghost" disabled={busy} onClick={() => load(rows[rows.length - 1].id)}>{busy ? 'Yükleniyor…' : 'Daha eski kayıtlar'}</button></div>}
   </>);
 }
