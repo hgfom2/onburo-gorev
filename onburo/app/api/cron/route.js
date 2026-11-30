@@ -22,7 +22,7 @@ export async function GET(req) {
   if (tplError) { console.error('cron: şablonlar okunamadı', tplError.message); return Response.json({ error: tplError.message }, { status: 500 }); }
   const mk = (t, d) => ({
     title: t.title, description: t.description, category_id: t.category_id, shift: t.shift,
-    assignee: t.assignee, kind: t.kind || 'normal', due_date: d, due_at: dueFor(t, d), template_id: t.id
+    assignee: t.assignee, level: t.level || 1, kind: t.kind || 'normal', due_date: d, due_at: dueFor(t, d), template_id: t.id
   });
   const days = [today];
   const since = addDays(today, -3);

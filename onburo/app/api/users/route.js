@@ -4,10 +4,18 @@ import { noStoreFetch } from '../../../lib/nostore';
 export const dynamic = 'force-dynamic';
 
 const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: noStoreFetch } });
-const ROLES = ['admin', 'supervisor', 'receptionist'];
+const GROUPS = { admin: { role: 'admin', power: 5 }, supervisor: { role: 'supervisor', power: 5 }, receptionist: { role: 'receptionist', power: 3 }, santralist: { role: 'receptionist', power: 2 }, trainee: { role: 'receptionist', power: 1 } };
+const powerOk = n => Number.isInteger(n) && n >= 1 && n <= 5;
 const userOk = u => /^[a-z0-9._-]{3,30}$/.test(u);
 const pinOk = p => /^\d{4,6}$/.test(p);
 const bad = (m, s = 400) => Response.json({ error: m }, { status: s });
+
+// Grup, izin rolünü ve varsayılan rol gücünü belirler; gücü yönetici ayrıca değiştirebilir (yönetici her zaman 5)
+const grp = b => {
+  const g = GROUPS[b.group] || GROUPS.receptionist;
+  const power = g.role === 'admin' ? 5 : powerOk(Number(b.power)) ? Number(b.power) : g.power;
+  return { user_group: GROUPS[b.group] ? b.group : 'receptionist', role: g.role, power };
+};
 
 async function adminId(req, sb) {
   const token = (req.headers.get('authorization') || '').replace('Bearer ', '');
@@ -40,7 +48,7 @@ export async function POST(req) {
   if (error) return bad(/already|registered/i.test(error.message) ? 'Bu kullanıcı adı zaten var.' : error.message);
   const { error: e2 } = await sb.from('profiles').update({
     full_name: String(b.full_name).trim(), username, email: `${username}@onburo.local`,
-    role: ROLES.includes(b.role) ? b.role : 'receptionist', notify_email: b.notify_email || null, active: true
+    ...grp(b), notify_email: b.notify_email || null, active: true
   }).eq('id', data.user.id);
   if (e2) return bad(e2.message);
   return Response.json({ ok: true });
@@ -51,11 +59,14 @@ export async function PATCH(req) {
   const sb = db(); const g = await adminId(req, sb); if (!g.id) return bad(g.err, 403); const me = g.id;
   const b = await req.json().catch(() => ({}));
   if (!b.id) return bad('Kullanıcı seçilmedi.');
-  if (b.id === me && ((b.role && b.role !== 'admin') || b.active === false)) return bad('Kendi yönetici yetkinizi veya hesabınızı kapatamazsınız.');
+  if (b.group && !GROUPS[b.group]) return bad('Geçersiz kullanıcı grubu.');
+  if (b.power !== undefined && !powerOk(Number(b.power))) return bad('Rol gücü 1 ile 5 arasında olmalı.');
+  if (b.id === me && ((b.group && b.group !== 'admin') || b.active === false)) return bad('Kendi yönetici yetkinizi veya hesabınızı kapatamazsınız.');
   const { data: cur } = await sb.from('profiles').select('username').eq('id', b.id).single();
   const upd = {}; const auth = {};
   if (b.full_name !== undefined) upd.full_name = String(b.full_name).trim();
-  if (b.role) { if (!ROLES.includes(b.role)) return bad('Geçersiz rol.'); upd.role = b.role; }
+  if (b.group) Object.assign(upd, grp(b));
+  else if (b.power !== undefined) upd.power = Number(b.power);
   if (b.active !== undefined) { upd.active = !!b.active; auth.ban_duration = b.active ? 'none' : '876000h'; }
   if (b.notify_email !== undefined) upd.notify_email = b.notify_email || null;
   if (b.username) {
