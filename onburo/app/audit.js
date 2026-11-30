@@ -10,8 +10,8 @@ const FIELDS = { status: 'Durum', assignee: 'Sorumlu', title: 'Başlık', due_at
   done: 'Yapıldı', label: 'Madde', role: 'Rol', active: 'Aktif', full_name: 'Ad', username: 'Kullanıcı adı', name: 'Ad', arrival: 'Giriş', departure: 'Çıkış', wristband: 'Bileklik',
   note: 'Not', rooms: 'Oda', pax: 'Kişi', sector: 'Sektör', company: 'Firma', agency: 'Acente', has_meeting: 'Toplantı', giver: 'Devreden', receiver: 'Alan', recurrence: 'Tekrar',
   weekdays: 'Günler', when_type: 'Ne zaman', offset_days: 'Gün farkı', category_id: 'Kategori', kind: 'Tür', agency_contact_name: 'Acente yetkilisi', agency_contact: 'Acente iletişim',
-  meal_payer: 'Yemek', events: 'Etkinlikler', due_time: 'Saat', sort: 'Sıra' };
-const VALUES = { open: 'Açık', done: 'Tamamlandı', cancelled: 'İptal', admin: 'Yönetici', supervisor: 'Süpervizör', receptionist: 'Resepsiyonist', agency: 'Acente', guest: 'Misafir' };
+  meal_payer: 'Yemek', events: 'Etkinlikler', due_time: 'Saat', sort: 'Sıra', level: 'Derece', power: 'Rol gücü', user_group: 'Grup' };
+const VALUES = { open: 'Açık', done: 'Tamamlandı', cancelled: 'İptal', admin: 'Yönetici', supervisor: 'Süpervizör', receptionist: 'Resepsiyonist', santralist: 'Santralist', trainee: 'Trainee', agency: 'Acente', guest: 'Misafir' };
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 export function AuditScreen({ c }) {
