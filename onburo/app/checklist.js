@@ -28,8 +28,8 @@ export function ItemsList({ t, c, fold }) {
     const next = t.task_items.map(x => (x.id === i.id ? { ...x, done } : x));
     // Veritabanı tetikleyicisiyle aynı kural: tüm maddeler bitince görev tamamlanır, madde geri alınınca yeniden açılır
     const f = { task_items: next };
-    if (t.kind === 'normal' && t.status === 'open' && next.every(x => x.done)) { f.status = 'done'; f.completed_at = new Date().toISOString(); toast('Tüm maddeler tamamlandı, görev kapatıldı.'); }
-    if (t.kind === 'normal' && t.status === 'done' && !done) { f.status = 'open'; f.completed_at = null; }
+    if (t.kind === 'normal' && t.status === 'open' && next.every(x => x.done)) { f.status = 'done'; f.completed_at = new Date().toISOString(); f.completed_by = c.me.id; toast('Tüm maddeler tamamlandı, görev kapatıldı.'); }
+    if (t.kind === 'normal' && t.status === 'done' && !done) { f.status = 'open'; f.completed_at = null; f.completed_by = null; }
     c.patch(t.id, f);
   };
   const reassign = async (i, uid) => {

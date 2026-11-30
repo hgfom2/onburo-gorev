@@ -160,8 +160,10 @@ function Task({ t, c, who, showCat, inShift, fold }) {
   const h = cashOf(t);
   const canAct = c.isMgr || mine || t.created_by === c.me.id || items.some(i => i.assignee === c.me.id) || (h && (h.giver === c.me.id || h.receiver === c.me.id));
   const lvl = t.level || 1; const tooHard = !c.isAdmin && powerOf(c.myProfile) < lvl; // rol gücü derece için yetersiz
-  const locked = cancelled || pending || tooHard || (!canAct && !cash);
-  const why = cancelled ? 'İptal edilmiş görev' : tooHard ? `Bu görev derece ${lvl}; rol gücünüz ${powerOf(c.myProfile)}` : pending ? 'Önce tüm alt maddeleri tamamlayın' : !canAct && !cash ? 'Bu görevi yalnızca sorumlusu veya yönetim tamamlayabilir' : undefined;
+  // Kasa devri dışındaki görevi herkes tamamlayabilir; tamamlananı yalnızca ilgilisi veya tamamlayan geri alır
+  const canTick = canAct || (!cash && (t.status !== 'done' || t.completed_by === c.me.id));
+  const locked = cancelled || pending || tooHard || (!canTick && !cash);
+  const why = cancelled ? 'İptal edilmiş görev' : tooHard ? `Bu görev derece ${lvl}; rol gücünüz ${powerOf(c.myProfile)}` : pending ? 'Önce tüm alt maddeleri tamamlayın' : !canTick && !cash ? 'Tamamlanan görevi yalnızca tamamlayan, sorumlusu veya yönetim geri alabilir' : undefined;
   const onCheck = () => (cash && t.status !== 'done' ? c.edit({ kind: 'cash', data: t }) : c.toggle(t, c.patch));
   const cat = c.catList.find(k => k.id === t.category_id);
   const mgrOnly = !!cat?.mgr_only;
@@ -194,6 +196,9 @@ function Task({ t, c, who, showCat, inShift, fold }) {
             </select>
           ) : who && (t.assignee || !hasItems) && <span className="meta">{c.names[t.assignee] || 'Atanmamış'}</span>}
         </div>
+        {t.status === 'done' && t.completed_at && (
+          <div className="desc">✓ {c.names[t.completed_by] || 'Bilinmiyor'} · {dateOf(t.completed_at) === t.due_date ? timeOf(t.completed_at) : fmtDT(t.completed_at)}</div>
+        )}
         {cancelled && <div className="desc">İptal sebebi: {t.cancel_reason}{t.cancelled_by ? ` (${c.names[t.cancelled_by] || ''})` : ''}</div>}
         {pending && !cancelled && t.kind === 'normal' && <div className="hint">Tüm maddeler işaretlenince görev kendiliğinden tamamlanır.</div>}
         <ItemsList t={t} c={c} fold={fold} />
@@ -221,7 +226,7 @@ function ByCategory({ list, c, who, inShift, fold }) {
   return groups.map(([k, l]) => {
     const title = <><span className="dot" style={{ background: catColor(c.catList, k.id) }} />{k.name}</>;
     const cards = () => [...l].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} fold={fold} />);
-    return fold ? <FoldGroup key={`${fold.key}-${k.id ?? 'none'}`} title={title} list={l} force={fold.force}>{cards}</FoldGroup> : (
+    return fold ? <FoldGroup key={`${fold.key}-${k.id ?? 'none'}`} title={title} list={l} force={fold.force || fold.closed}>{cards}</FoldGroup> : (
       <div key={k.id ?? 'none'} className="grp">
         <h3 className="grph">{title} <span className="count-quiet">{l.length}</span></h3>
         {cards()}
@@ -367,7 +372,7 @@ function Main() {
     const done = t.status !== 'done';
     const f = { status: done ? 'done' : 'open', completed_at: done ? new Date().toISOString() : null };
     if (!(await writeTask(t.id, f))) return;
-    patch(t.id, f);
+    patch(t.id, { ...f, completed_by: done ? session.user.id : null });
     if (done) toast('Görev tamamlandı.', { action: async () => { if (await writeTask(t.id, { status: 'open', completed_at: null })) bump(); } });
   };
   const assign = async (t, uid, patch) => {
@@ -414,7 +419,7 @@ function Main() {
         {page === 'report' && <Report c={c} />}
         {page === 'manage' && <Manage c={c} />}
         {page === 'users' && <Users c={c} />}
-        {page === 'audit' && <><PageHead page="audit" title="Denetim kaydı" sub="Kayıtlar bir yıl saklanır. Günlük otomatik üretilen görevler kaydedilmez." /><AuditScreen c={c} /></>}
+        {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
       </Shell>
       {e && (
         <Modal key={`${e.kind}-${e.data.id || 'new'}`} title={dialogTitle} subtitle={['cancel', 'notes', 'cash'].includes(e.kind) ? e.data.title : undefined} onClose={close}>
@@ -505,7 +510,7 @@ function ShiftView({ c: base }) {
   const today = opDayStr(); // 08:00'e kadar hâlâ dünün gece (C) vardiyası sürer
   const mt = base.catList.find(k => k.name === 'Misafir&Takip')?.id;
   const [date, setDate] = useState(today); const [shift, setShift] = useState('');
-  const [find, setFind] = useState(''); const [onlyOpen, setOnlyOpen] = useState(false);
+  const [find, setFind] = useState(''); const [status, setStatus] = useState(''); // '' hepsi, 'open' açık, 'closed' tamamlanan + iptal
   const [tasks, c, s] = useTaskScreen(base, async () => {
     const q1 = fetchAll(() => { let q = supabase.from('tasks').select(TASK_SELECT).eq('due_date', date); if (shift) q = q.eq('shift', shift); return q; });
     const q2 = date === today ? fetchAll(() => { let q = supabase.from('tasks').select(TASK_SELECT).eq('status', 'open').lt('due_date', today); if (shift) q = q.eq('shift', shift); return q; }) : Promise.resolve([]);
@@ -516,7 +521,7 @@ function ShiftView({ c: base }) {
   }, [date, shift, today, mt]);
   const isFollowOpen = t => t.category_id === mt && t.status === 'open';
   const q = lower(find.trim());
-  const match = t => (!onlyOpen || t.status === 'open') && (!q || [t.title, t.description, c.names[t.assignee], ...itemsOf(t).flatMap(i => [i.label, c.names[i.assignee]])].some(x => lower(x).includes(q)));
+  const match = t => (!status || (t.status === 'open') === (status === 'open')) && (!q || [t.title, t.description, c.names[t.assignee], ...itemsOf(t).flatMap(i => [i.label, c.names[i.assignee]])].some(x => lower(x).includes(q)));
   const follow = tasks.filter(t => isFollowOpen(t) && match(t)).sort(byDue);
   const dayAll = tasks.filter(t => t.due_date === date && !isFollowOpen(t));
   const day = dayAll.filter(match);
@@ -525,8 +530,8 @@ function ShiftView({ c: base }) {
   const done = dayAll.filter(t => t.status === 'done').length;
   const cancelledN = dayAll.filter(t => t.status === 'cancelled').length;
   const nothing = !day.length && !follow.length && !late.length;
-  const filtering = !!q || onlyOpen;
-  const fold = { key: date, force: !!q }; // arama sırasında eşleşmeler gizli kalmasın
+  const filtering = !!q || !!status;
+  const fold = { key: date, force: !!q, closed: status === 'closed' }; // arama ve "Kapalı" filtresinde eşleşmeler gizli kalmasın
   return (<>
     <PageHead page="shift" title="Vardiya / Günlük görevler">
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
@@ -541,7 +546,7 @@ function ShiftView({ c: base }) {
       </div>
       <Segmented label="Vardiya" value={shift} onChange={setShift} options={[['', 'Tümü'], ...Object.keys(SHIFTS).map(k => [k, k])]} />
       <SearchBox value={find} onChange={setFind} label="Görev veya kişi ara" />
-      <label className="toggle"><input type="checkbox" checked={onlyOpen} onChange={e => setOnlyOpen(e.target.checked)} />Yalnızca açık</label>
+      <Segmented label="Durum" value={status} onChange={setStatus} options={[['', 'Hepsi'], ['open', 'Açık'], ['closed', 'Kapalı']]} />
     </div>
     <Loaded s={s}>
       {total + cancelledN > 0 && (
@@ -553,7 +558,7 @@ function ShiftView({ c: base }) {
       {late.length > 0 && <section className="shiftblock is-late"><h2>Geciken açık görevler <span className="count-quiet">{late.length}</span></h2><div className="list">{late.map(t => <Task key={t.id} t={t} c={c} who showCat fold={fold} />)}</div></section>}
       {follow.length > 0 && <section className="shiftblock"><h2>Açık takipler <span className="count-quiet">{follow.length}</span></h2><div className="list">{follow.map(t => <Task key={t.id} t={t} c={c} who fold={fold} />)}</div></section>}
       {nothing && (filtering
-        ? <Empty title="Aramanızla eşleşen görev yok" action={<button type="button" className="btn ghost" onClick={() => { setFind(''); setOnlyOpen(false); }}>Filtreleri temizle</button>} />
+        ? <Empty title="Aramanızla eşleşen görev yok" action={<button type="button" className="btn ghost" onClick={() => { setFind(''); setStatus(''); }}>Filtreleri temizle</button>} />
         : <Empty title="Bu gün için görev yok">Başka bir tarih veya vardiya seçebilirsiniz.</Empty>)}
       <ShiftGroups list={day} c={c} who now={date === today ? nowShift() : null} fold={fold} />
     </Loaded>
