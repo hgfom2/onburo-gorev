@@ -14,7 +14,7 @@ export const PAGES = {
   un: { label: 'Atanmamış', group: 'Planlama', need: 'mgr' },
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
-  audit: { label: 'Denetim', group: 'Sistem', need: 'admin' },
+  audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
 };
 const BOTTOM = ['mine', 'shift', 'handover', 'request'];
 export const allowed = (key, isMgr, isAdmin) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin));

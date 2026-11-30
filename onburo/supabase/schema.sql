@@ -907,3 +907,8 @@ begin
 end $$;
 revoke execute on function guard_task_others() from public, anon, authenticated;
 create trigger tasks_guard_others before update on tasks for each row execute function guard_task_others();
+
+
+-- ===== v19: denetim süpervizöre açık =====
+drop policy audit_read on audit_log;
+create policy audit_read on audit_log for select to authenticated using (my_role() in ('admin','supervisor'));
