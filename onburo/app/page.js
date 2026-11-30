@@ -146,7 +146,7 @@ function Login() {
 }
 
 /* ---------- Görev kartı ve gruplar ---------- */
-function Task({ t, c, who, showCat, inShift }) {
+function Task({ t, c, who, showCat, inShift, fold }) {
   const cancelled = t.status === 'cancelled';
   const late = t.status === 'open' && t.due_at && new Date(t.due_at) < new Date();
   const mine = t.assignee === c.me.id; const n = c.noteCounts[t.id] || 0;
@@ -186,7 +186,7 @@ function Task({ t, c, who, showCat, inShift }) {
             {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `${inShift ? '' : `${SHIFT_NAME(t.shift)} · `}Son: ${due}`}
           </span>
           {showCat && cat && <span className="meta"><span className="dot" style={{ background: catColor(c.catList, cat.id) }} />{cat.name}</span>}
-          {hasItems && <span className="meta progress-text">{items.length - left}/{items.length} madde</span>}
+          {hasItems && !fold && <span className="meta progress-text">{items.length - left}/{items.length} madde</span>}
           {c.isMgr && !cancelled ? (
             <select className={`assign ${!t.assignee && !hasItems ? 'is-empty' : ''}`} value={t.assignee || ''} onChange={e => c.assign(t, e.target.value, c.patch)} aria-label={`Sorumlu: ${t.title}`}>
               <option value="" disabled>{hasItems ? 'Ana sorumlu yok' : 'Kişi ata…'}</option>
@@ -196,7 +196,7 @@ function Task({ t, c, who, showCat, inShift }) {
         </div>
         {cancelled && <div className="desc">İptal sebebi: {t.cancel_reason}{t.cancelled_by ? ` (${c.names[t.cancelled_by] || ''})` : ''}</div>}
         {pending && !cancelled && t.kind === 'normal' && <div className="hint">Tüm maddeler işaretlenince görev kendiliğinden tamamlanır.</div>}
-        <ItemsList t={t} c={c} />
+        <ItemsList t={t} c={c} fold={fold} />
         {cash && <CashInfo t={t} c={c} />}
       </div>
       <div className="acts">
@@ -214,16 +214,41 @@ function Task({ t, c, who, showCat, inShift }) {
   );
 }
 
-function ByCategory({ list, c, who, inShift }) {
+function ByCategory({ list, c, who, inShift, fold }) {
   const known = c.catList.map(k => [k, list.filter(t => t.category_id === k.id)]);
   const none = list.filter(t => !c.catList.some(k => k.id === t.category_id));
   const groups = [...known, [{ id: null, name: 'Kategorisiz' }, none]].filter(([, l]) => l.length);
-  return groups.map(([k, l]) => (
-    <div key={k.id ?? 'none'} className="grp">
-      <h3 className="grph"><span className="dot" style={{ background: catColor(c.catList, k.id) }} />{k.name} <span className="count-quiet">{l.length}</span></h3>
-      {[...l].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} />)}
+  return groups.map(([k, l]) => {
+    const title = <><span className="dot" style={{ background: catColor(c.catList, k.id) }} />{k.name}</>;
+    const cards = () => [...l].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} fold={fold} />);
+    return fold ? <FoldGroup key={`${fold.key}-${k.id ?? 'none'}`} title={title} list={l} force={fold.force}>{cards}</FoldGroup> : (
+      <div key={k.id ?? 'none'} className="grp">
+        <h3 className="grph">{title} <span className="count-quiet">{l.length}</span></h3>
+        {cards()}
+      </div>
+    );
+  });
+}
+
+/* Açılır/kapanır kategori: açık görevi olan açık, hepsi biten kapalı başlar */
+function FoldGroup({ title, list, force, children }) {
+  const [own, setOpen] = useState(() => list.some(t => t.status === 'open'));
+  const open = force || own;
+  const active = list.filter(t => t.status !== 'cancelled');
+  const done = active.filter(t => t.status === 'done').length;
+  const late = list.filter(t => t.status === 'open' && t.due_at && new Date(t.due_at) < new Date()).length;
+  return (
+    <div className="grp">
+      <h3 className="grph">
+        <button type="button" className="foldbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} size={16} />{title}
+          <span className="count-quiet">{done}/{active.length}</span>
+          {late > 0 && <span className="badge is-late">{late} gecikti</span>}
+        </button>
+      </h3>
+      {open && children()}
     </div>
-  ));
+  );
 }
 
 /* Bir grubun görevleri (Gruplar sekmesi) */
@@ -237,7 +262,7 @@ function GroupTasks({ g, base }) {
 }
 
 /* Sıra: şablondan üretilmeyen (yeni) görevler en üstte, Checklist kategorisi en altta */
-function Sections({ list, c, who, inShift }) {
+function Sections({ list, c, who, inShift, fold }) {
   const fresh = list.filter(t => !t.template_id && !t.group_id);
   const rest = list.filter(t => t.template_id || t.group_id);
   const other = rest.filter(t => !isChecklist(c, t));
@@ -246,21 +271,21 @@ function Sections({ list, c, who, inShift }) {
     {fresh.length > 0 && (
       <div className="grp">
         <h3 className="grph is-new">Yeni görevler <span className="count-quiet">{fresh.length}</span></h3>
-        {[...fresh].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} />)}
+        {[...fresh].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} fold={fold} />)}
       </div>
     )}
-    <ByCategory list={other} c={c} who={who} inShift={inShift} />
-    <ByCategory list={chk} c={c} who={who} inShift={inShift} />
+    <ByCategory list={other} c={c} who={who} inShift={inShift} fold={fold} />
+    <ByCategory list={chk} c={c} who={who} inShift={inShift} fold={fold} />
   </>);
 }
 
-function ShiftGroups({ list, c, who, now }) {
+function ShiftGroups({ list, c, who, now, fold }) {
   return Object.keys(SHIFTS).map(s => {
     const l = list.filter(t => t.shift === s);
     return l.length > 0 && (
       <section key={s} className="shiftblock">
         <h2>{SHIFT_NAME(s)} <span className="meta">{s === 'C' ? 'gece: ertesi gün 00:01–08:00' : SHIFTS[s].split('(')[1].slice(0, -1)}</span>{now === s && <span className="badge is-info">Şu an</span>}</h2>
-        <Sections list={l} c={c} who={who} inShift />
+        <Sections list={l} c={c} who={who} inShift fold={fold} />
       </section>
     );
   });
@@ -501,6 +526,7 @@ function ShiftView({ c: base }) {
   const cancelledN = dayAll.filter(t => t.status === 'cancelled').length;
   const nothing = !day.length && !follow.length && !late.length;
   const filtering = !!q || onlyOpen;
+  const fold = { key: date, force: !!q }; // arama sırasında eşleşmeler gizli kalmasın
   return (<>
     <PageHead page="shift" title="Vardiya / Günlük görevler">
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
@@ -524,12 +550,12 @@ function ShiftView({ c: base }) {
           <span>{done} / {total} tamamlandı{cancelledN > 0 && ` · ${cancelledN} iptal`}</span>
         </div>
       )}
-      {late.length > 0 && <section className="shiftblock is-late"><h2>Geciken açık görevler <span className="count-quiet">{late.length}</span></h2><div className="list">{late.map(t => <Task key={t.id} t={t} c={c} who showCat />)}</div></section>}
-      {follow.length > 0 && <section className="shiftblock"><h2>Açık takipler <span className="count-quiet">{follow.length}</span></h2><div className="list">{follow.map(t => <Task key={t.id} t={t} c={c} who />)}</div></section>}
+      {late.length > 0 && <section className="shiftblock is-late"><h2>Geciken açık görevler <span className="count-quiet">{late.length}</span></h2><div className="list">{late.map(t => <Task key={t.id} t={t} c={c} who showCat fold={fold} />)}</div></section>}
+      {follow.length > 0 && <section className="shiftblock"><h2>Açık takipler <span className="count-quiet">{follow.length}</span></h2><div className="list">{follow.map(t => <Task key={t.id} t={t} c={c} who fold={fold} />)}</div></section>}
       {nothing && (filtering
         ? <Empty title="Aramanızla eşleşen görev yok" action={<button type="button" className="btn ghost" onClick={() => { setFind(''); setOnlyOpen(false); }}>Filtreleri temizle</button>} />
         : <Empty title="Bu gün için görev yok">Başka bir tarih veya vardiya seçebilirsiniz.</Empty>)}
-      <ShiftGroups list={day} c={c} who now={date === today ? nowShift() : null} />
+      <ShiftGroups list={day} c={c} who now={date === today ? nowShift() : null} fold={fold} />
     </Loaded>
   </>);
 }
