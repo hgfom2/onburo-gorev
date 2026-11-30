@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtDT } from '../lib/util';
-import { Loading, LoadError, Empty, errText } from './ui';
+import { fmtD, fmtDT, timeOf, dateOf, opDayStr, addDays } from '../lib/util';
+import { Loading, LoadError, Empty, Field, Segmented, SearchBox, errText } from './ui';
 
 const TABLES = { tasks: 'Görev', templates: 'Şablon', profiles: 'Kullanıcı', beo_groups: 'Grup', group_rules: 'Grup kuralı', task_items: 'Alt madde', cash_handovers: 'Kasa devri' };
 const ACTIONS = { INSERT: 'Eklendi', UPDATE: 'Değiştirildi', DELETE: 'Silindi' };
@@ -15,6 +15,83 @@ const VALUES = { open: 'Açık', done: 'Tamamlandı', cancelled: 'İptal', admin
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 export function AuditScreen({ c }) {
+  const [tab, setTab] = useState('log');
+  return (<>
+    <div className="tabs"><Segmented label="Görünüm" value={tab} onChange={setTab} options={[['log', 'Değişiklik kaydı'], ['done', 'Tamamlanan görevler']]} /></div>
+    {tab === 'log' ? <ChangeLog c={c} /> : <DoneReport c={c} />}
+  </>);
+}
+
+/* Kim hangi görevi tamamladı: tarih ve vardiya görevin kendi tarihi / vardiyasıdır */
+function DoneReport({ c }) {
+  const [from, setFrom] = useState(() => addDays(opDayStr(), -6)); const [to, setTo] = useState(opDayStr);
+  const [shift, setShift] = useState(''); const [user, setUser] = useState(''); const [find, setFind] = useState('');
+  const [rows, setRows] = useState(null); const [err, setErr] = useState(null); const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    let live = true; setRows(null); setErr(null);
+    (async () => {
+      const all = [];
+      for (let i = 0; ; i += 1000) {
+        let q = supabase.from('tasks').select('id,title,shift,due_date,completed_at,completed_by').eq('status', 'done').gte('due_date', from).lte('due_date', to);
+        if (shift) q = q.eq('shift', shift);
+        const { data, error } = await q.order('due_date', { ascending: false }).order('completed_at', { ascending: false }).order('id').range(i, i + 999);
+        if (!live) return;
+        if (error) { setErr(error); return; }
+        all.push(...data);
+        if (data.length < 1000) break;
+      }
+      setRows(all);
+    })();
+    return () => { live = false; };
+  }, [from, to, shift, retry, c.ver]);
+
+  const nameOf = id => c.names[id] || 'Bilinmiyor';
+  const q = find.trim().toLocaleLowerCase('tr');
+  const list = (rows || []).filter(t => (!user || t.completed_by === user) && (!q || t.title.toLocaleLowerCase('tr').includes(q)));
+  const totals = Object.entries(list.reduce((m, t) => { const n = nameOf(t.completed_by); m[n] = (m[n] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const when = t => !t.completed_at ? '—' : dateOf(t.completed_at) === t.due_date ? timeOf(t.completed_at) : fmtDT(t.completed_at);
+
+  return (<>
+    <div className="grid">
+      <Field label="Başlangıç"><input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></Field>
+      <Field label="Bitiş"><input type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></Field>
+      <Field label="Kullanıcı"><select value={user} onChange={e => setUser(e.target.value)}>
+        <option value="">Tümü</option>
+        {c.people.map(p => <option key={p.id} value={p.id}>{p.full_name || p.username}</option>)}
+      </select></Field>
+    </div>
+    <div className="toolbar">
+      <Segmented label="Vardiya" value={shift} onChange={setShift} options={[['', 'Tümü'], ['A', 'A'], ['B', 'B'], ['C', 'C']]} />
+      <SearchBox value={find} onChange={setFind} label="Görev ara" />
+    </div>
+    {err && <LoadError error={err} onRetry={() => setRetry(retry + 1)} />}
+    {!rows && !err && <Loading rows={4} />}
+    {rows && !list.length && <Empty title="Bu filtrelerle tamamlanan görev yok" />}
+    {!!list.length && <p className="meta">{list.length} görev · {totals.map(([n, k]) => `${n}: ${k}`).join(' · ')}</p>}
+    {['A', 'B', 'C'].map(s => {
+      const l = list.filter(t => t.shift === s);
+      return l.length > 0 && (
+        <section key={s} className="shiftblock">
+          <h2>{s} Vardiyası <span className="count-quiet">{l.length}</span></h2>
+          <table className="rtable">
+            <thead><tr><th>Tarih</th><th>Görev</th><th>Tamamlayan</th><th>Saat</th></tr></thead>
+            <tbody>{l.map(t => (
+              <tr key={t.id}>
+                <td className="nowrap" data-label="Tarih">{fmtD(t.due_date)}</td>
+                <td className="lead">{t.title}</td>
+                <td data-label="Tamamlayan">{nameOf(t.completed_by)}</td>
+                <td className="nowrap" data-label="Saat">{when(t)}</td>
+              </tr>))}
+            </tbody>
+          </table>
+        </section>
+      );
+    })}
+  </>);
+}
+
+function ChangeLog({ c }) {
   const [rows, setRows] = useState(null); const [table, setTable] = useState('');
   const [more, setMore] = useState(false); const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
   const PAGE = 100;
@@ -49,6 +126,7 @@ export function AuditScreen({ c }) {
   };
 
   return (<>
+    <p className="meta">Kayıtlar bir yıl saklanır. Günlük otomatik üretilen görevler kaydedilmez.</p>
     <div className="toolbar">
       <select value={table} onChange={e => pick(e.target.value)} aria-label="Kayıt türü">
         <option value="">Tüm kayıtlar</option>
