@@ -98,6 +98,7 @@ Database functions and triggers: `handle_new_user`, `my_role`, `cat_visible`, `g
 
 | Tab | Who | Content |
 |---|---|---|
+| Bilgilendirme | everyone (write: managers) | Announcements with per-user "Okudum, Anladım", read tracking, attachments, archive (`app/announce.js`, `migration_v20.sql`) |
 | Görevlerim | everyone | Own tasks (also tasks where only a sub-item is assigned), late / due-in-2-hours banner |
 | Vardiya / Gün | everyone | Tasks by date and shift, with overdue open tasks, completion counter |
 | Atanmamış | managers | Open tasks with no assignee |

@@ -5,6 +5,7 @@ import { todayStr, opDayStr, addDays, monday, SHIFT_END, NIGHT_END, dateOf, shif
 import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
 import { AuditScreen } from './audit';
+import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
 import { TASK_SELECT, itemsOf, cashOf, ItemsList, ItemsEditor, CashInfo, CashForm } from './checklist';
 import { Shell, PAGES, allowed, useHashPage } from './shell';
@@ -356,6 +357,8 @@ function Main() {
     return () => { clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onVis); supabase.removeChannel(ch); };
   }, [session]);
 
+  const ann = useAnnouncements(me?.active ? me.id : null, ver);
+
   const names = Object.fromEntries(people.map(p => [p.id, p.full_name || p.username || p.email]));
   const bump = () => setVer(v => v + 1);
   // RLS yetkisiz güncellemeyi hata vermeden 0 satırla geçer; bu yüzden dönen satır kontrol edilir
@@ -383,7 +386,7 @@ function Main() {
     toast(`Sorumlu: ${names[uid]}`, prev ? { action: () => assign({ ...t, assignee: uid }, prev, patch) } : {});
   };
 
-  const c = { me, myProfile: me, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople };
+  const c = { me, myProfile: me, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, pendingAnn: ann.pending.length };
 
   const signOut = () => { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(); };
 
@@ -407,10 +410,11 @@ function Main() {
 
   return (
     <>
-      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={groupName(me)} unCount={unCount} onSignOut={signOut}>
+      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={groupName(me)} unCount={unCount} annCount={ann.pending.length} onSignOut={signOut}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
         <NotifyPrompt />
         {page === 'mine' && <Mine c={c} />}
+        {page === 'bilgi' && <AnnouncementsScreen c={c} ann={ann} Head={PageHead} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'handover' && <><PageHead page="handover" sub="Bir sonraki vardiyaya bırakılan notlar" /><HandoverScreen c={c} /></>}
         {page === 'request' && <Requests c={c} />}
@@ -421,6 +425,7 @@ function Main() {
         {page === 'users' && <Users c={c} />}
         {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
       </Shell>
+      <UrgentPopup key={me.id} c={c} ann={ann} />
       {e && (
         <Modal key={`${e.kind}-${e.data.id || 'new'}`} title={dialogTitle} subtitle={['cancel', 'notes', 'cash'].includes(e.kind) ? e.data.title : undefined} onClose={close}>
           {e.kind === 'cancel' && <CancelForm t={e.data} c={c} onCancel={close} onDone={() => { toast('Görev iptal edildi.'); saved(); }} />}
@@ -490,6 +495,12 @@ function Mine({ c: base }) {
     <PageHead page="mine" sub={s.ok ? (openCount ? `${openCount} açık göreviniz var` : 'Açık göreviniz yok') : undefined}>
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
     </PageHead>
+    {base.pendingAnn > 0 && (
+      <div className="notice is-warn" role="alert">
+        <Icon name="alert" size={18} /><b>Bilgilendirmeleri kontrol ediniz</b><span>{base.pendingAnn} bilgilendirme onayınızı bekliyor.</span>
+        <a className="btn sm push" href="#bilgi">Bilgilendirmelere git</a>
+      </div>
+    )}
     <div className="split">
       <div className="split-main">
         {(late > 0 || soon > 0) && <div className="notice is-warn">{late > 0 && <b>{late} görev gecikti</b>}{late > 0 && soon > 0 && ' · '}{soon > 0 && <span>{soon} görev 2 saat içinde bitiyor</span>}</div>}

@@ -4,14 +4,14 @@ import { supabase } from '../lib/supabase';
 import { fmtD, fmtDT, timeOf, dateOf, opDayStr, addDays } from '../lib/util';
 import { Loading, LoadError, Empty, Field, Segmented, SearchBox, errText } from './ui';
 
-const TABLES = { tasks: 'Görev', templates: 'Şablon', profiles: 'Kullanıcı', beo_groups: 'Grup', group_rules: 'Grup kuralı', task_items: 'Alt madde', cash_handovers: 'Kasa devri' };
+const TABLES = { tasks: 'Görev', templates: 'Şablon', profiles: 'Kullanıcı', beo_groups: 'Grup', group_rules: 'Grup kuralı', task_items: 'Alt madde', cash_handovers: 'Kasa devri', announcements: 'Bilgilendirme', announcement_files: 'Bilgilendirme eki' };
 const ACTIONS = { INSERT: 'Eklendi', UPDATE: 'Değiştirildi', DELETE: 'Silindi' };
 const FIELDS = { status: 'Durum', assignee: 'Sorumlu', title: 'Başlık', due_at: 'Son saat', due_date: 'Tarih', shift: 'Vardiya', description: 'Açıklama', cancel_reason: 'İptal sebebi',
   done: 'Yapıldı', label: 'Madde', role: 'Rol', active: 'Aktif', full_name: 'Ad', username: 'Kullanıcı adı', name: 'Ad', arrival: 'Giriş', departure: 'Çıkış', wristband: 'Bileklik',
   note: 'Not', rooms: 'Oda', pax: 'Kişi', sector: 'Sektör', company: 'Firma', agency: 'Acente', has_meeting: 'Toplantı', giver: 'Devreden', receiver: 'Alan', recurrence: 'Tekrar',
   weekdays: 'Günler', when_type: 'Ne zaman', offset_days: 'Gün farkı', category_id: 'Kategori', kind: 'Tür', agency_contact_name: 'Acente yetkilisi', agency_contact: 'Acente iletişim',
-  meal_payer: 'Yemek', events: 'Etkinlikler', due_time: 'Saat', sort: 'Sıra', level: 'Derece', power: 'Rol gücü', user_group: 'Grup' };
-const VALUES = { open: 'Açık', done: 'Tamamlandı', cancelled: 'İptal', admin: 'Yönetici', supervisor: 'Süpervizör', receptionist: 'Resepsiyonist', santralist: 'Santralist', trainee: 'Trainee', agency: 'Acente', guest: 'Misafir' };
+  meal_payer: 'Yemek', events: 'Etkinlikler', due_time: 'Saat', sort: 'Sıra', level: 'Derece', priority: 'Önem', body: 'Metin', version: 'Sürüm (yeniden onay)', archived_at: 'Arşiv', power: 'Rol gücü', user_group: 'Grup' };
+const VALUES = { open: 'Açık', done: 'Tamamlandı', cancelled: 'İptal', admin: 'Yönetici', supervisor: 'Süpervizör', receptionist: 'Resepsiyonist', santralist: 'Santralist', trainee: 'Trainee', agency: 'Acente', guest: 'Misafir', normal: 'Normal', acil: 'Acil' };
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 
 export function AuditScreen({ c }) {

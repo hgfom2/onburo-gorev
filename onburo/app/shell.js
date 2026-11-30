@@ -6,6 +6,7 @@ import { Icon, Modal } from './ui';
 // Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
 export const PAGES = {
   mine: { label: 'Görevlerim', short: 'Görevlerim', group: 'Günlük' },
+  bilgi: { label: 'Bilgilendirme', short: 'Bilgi', group: 'Günlük' },
   shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
   handover: { label: 'Devir notları', short: 'Devir', group: 'Günlük' },
   request: { label: 'Talep / Takip', short: 'Talep', group: 'Günlük' },
@@ -16,7 +17,7 @@ export const PAGES = {
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
 };
-const BOTTOM = ['mine', 'shift', 'handover', 'request'];
+const BOTTOM = ['mine', 'bilgi', 'shift', 'handover', 'request'];
 export const allowed = (key, isMgr, isAdmin) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin));
 
 /* Açık sayfa adres çubuğunda (#shift gibi) tutulur: yenileme ve geri tuşu aynı sayfaya döner */
@@ -31,7 +32,7 @@ export function useHashPage() {
   return page;
 }
 
-export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, onSignOut, children }) {
+export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, annCount, onSignOut, children }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => { setMenu(false); }, [page]);
   useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
@@ -42,6 +43,7 @@ export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, onSig
       <Icon name={k} />
       <span>{short ? PAGES[k].short : PAGES[k].label}</span>
       {k === 'un' && unCount > 0 && <span className="count" aria-label={`${unCount} atanmamış görev`}>{unCount}</span>}
+      {k === 'bilgi' && annCount > 0 && <span className="count is-alert" role="img" aria-label={`${annCount} bilgilendirme onay bekliyor`}>!</span>}
     </a>
   );
   const sections = [...new Set(keys.map(k => PAGES[k].group))].map(g => (

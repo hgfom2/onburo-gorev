@@ -13,13 +13,20 @@ export function notifyAssigned(p, meId) {
   if (p.eventType === 'INSERT') { if (n.template_id || n.group_id || n.created_by === meId) return; }
   else if (p.eventType === 'UPDATE') { if (!o || o.assignee === n.assignee) return; }
   else return;
-  const body = n.title;
+  sysNotify('Size yeni görev atandı', n.title, n.id, 'mine');
+}
+
+/* Tarayıcı bildirimi; izin yoksa veya tarayıcı desteklemiyorsa (bazı telefonlar) uygulama içi bildirim */
+export function sysNotify(title, body, tag, page) {
+  const open = () => { window.focus(); window.location.hash = page; };
   if (supported() && Notification.permission === 'granted') {
-    const note = new Notification('Size yeni görev atandı', { body, tag: n.id });
-    note.onclick = () => { window.focus(); window.location.hash = 'mine'; note.close(); };
-  } else {
-    toast('Size yeni görev atandı: ' + body); // izin verilmediyse uygulama içi bildirim
+    try {
+      const note = new Notification(title, { body, tag, renotify: true }); // renotify: aynı etiketli hatırlatma yeniden uyarır
+      note.onclick = () => { open(); note.close(); };
+      return;
+    } catch {}
   }
+  toast(`${title}: ${body}`, { action: open, actionLabel: 'Aç' });
 }
 
 /* Üstte ince şerit: tarayıcı bildirim izni henüz sorulmadıysa */
@@ -30,7 +37,7 @@ export function NotifyPrompt() {
   const ask = async () => { try { setPerm(await Notification.requestPermission()); } catch { setPerm('denied'); } };
   return (
     <div className="handover" role="region" aria-label="Bildirim izni" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-      <span>Size görev atandığında tarayıcı bildirimi almak için izin verin. (Yalnızca uygulama bir sekmede açıkken çalışır.)</span>
+      <span>Yeni görev ve bilgilendirme için tarayıcı bildirimi almak üzere izin verin. (Yalnızca uygulama bir sekmede açıkken çalışır.)</span>
       <span style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn sm" onClick={ask}>Bildirimleri aç</button>
         <button type="button" className="btn ghost sm" onClick={() => { store.set('notify-dismissed', '1'); setHidden(true); }}>Şimdi değil</button>
