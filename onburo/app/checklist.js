@@ -12,8 +12,11 @@ export const itemsOf = t => [...(t.task_items || [])].sort((a, b) => a.sort - b.
 export const cashOf = t => one(t.cash_handovers);
 
 /* ---------- Görev kartı içindeki alt maddeler ---------- */
-export function ItemsList({ t, c }) {
+export function ItemsList({ t, c, fold }) {
   const items = itemsOf(t);
+  // Vardiya görünümünde kapalı başlar; kişinin bekleyen maddesi varsa açık
+  const [own, setOpen] = useState(() => items.some(i => !i.done && i.assignee === c.me.id));
+  const open = !fold || fold.force || own;
   if (!items.length) return null;
   const fail = error => toast('Kaydedilemedi: ' + (error ? errText(error) : 'bu maddeyi değiştirme yetkiniz yok.'), { error: true });
   // Yönetim görevlerinin maddeleri resepsiyoniste atanamaz (görevi göremez)
@@ -36,7 +39,12 @@ export function ItemsList({ t, c }) {
   };
   return (
     <div className="items">
-      {items.map(i => (
+      {fold && (
+        <button type="button" className="foldbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'down' : 'right'} size={16} />Maddeler <span className="count-quiet">{items.filter(i => i.done).length}/{items.length}</span>
+        </button>
+      )}
+      {open && items.map(i => (
         <div key={i.id} className={`item ${i.done ? 'done' : ''} ${i.assignee === c.me.id ? 'mine' : ''}`}>
           <label>
             <input type="checkbox" checked={i.done} disabled={t.status === 'cancelled' || powerOf(c.me) < (t.level || 1)} title={powerOf(c.me) < (t.level || 1) ? 'Rol gücünüz bu görev derecesi için yetersiz' : undefined} onChange={() => tick(i)} />

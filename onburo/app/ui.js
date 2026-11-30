@@ -21,6 +21,7 @@ const ICONS = {
   close: 'M6 6l12 12 M18 6L6 18',
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
+  down: 'M5 9l7 7 7-7',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
   alert: 'M12 4l9 16H3z M12 10v4 M12 17h.01',
   out: 'M10 4H5v16h5 M14 8l4 4-4 4 M8 12h10',
