@@ -170,7 +170,7 @@ begin
   end loop;
 
   -- Dosyada artık olmayan (ayrılan) personel
-  update staff set active = false where active and id in (select (x)::uuid from jsonb_array_elements_text(coalesce(p -> 'deactivate', '[]'::jsonb)) x);
+  update staff set active = false where active and id in (select value::uuid from jsonb_array_elements_text(coalesce(p -> 'deactivate', '[]'::jsonb)));
   get diagnostics n_off = row_count;
 
   return jsonb_build_object('weeks', n_weeks, 'staff', n_staff, 'rows', n_rows, 'deactivated', n_off);
