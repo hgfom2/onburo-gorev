@@ -19,7 +19,7 @@ function timeText(r, types) {
 }
 
 /* Plan, vardiya ve izin tiplerini yükler. c.ver değişince (canlı yenileme, içe aktarma) yeniden okunur. */
-function usePlan(ws, ver) {
+function usePlan(ws, ver, withNotes) {
   const [s, setS] = useState({ loading: true, error: null });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -32,7 +32,8 @@ function usePlan(ws, ver) {
         // Bir gün öncesi de alınır: önceki günün C vardiyası bugün 00:00-08:00 arası sürer
         supabase.from('staff_plan').select('*').gte('plan_date', addDays(ws, -1)).lte('plan_date', addDays(ws, 6)),
         supabase.from('daily_stats').select('*').gte('plan_date', ws).lte('plan_date', addDays(ws, 6)),
-        supabase.from('plan_notes').select('body').eq('week_start', ws).maybeSingle()
+        // Notlar yalnızca admin / süpervizöre açıktır (veritabanı kuralı da aynısını uygular)
+        withNotes ? supabase.from('plan_notes').select('body').eq('week_start', ws).maybeSingle() : Promise.resolve({ data: null, error: null })
       ]);
       if (!live) return;
       const error = [ty, ab, st, pl, ds, nt].find(x => x.error)?.error;
@@ -47,7 +48,7 @@ function usePlan(ws, ver) {
       });
     })();
     return () => { live = false; };
-  }, [ws, ver, attempt]);
+  }, [ws, ver, attempt, withNotes]);
   return [s, () => { setS(x => ({ ...x, loading: true, error: null })); setAttempt(a => a + 1); }];
 }
 
@@ -58,7 +59,7 @@ export function PlanScreen({ c, Head }) {
   const [dept, setDept] = useState('');
   const [dlg, setDlg] = useState(null);
   const ws = monday(date);
-  const [d, retry] = usePlan(ws, c.ver);
+  const [d, retry] = usePlan(ws, c.ver, c.isMgr);
   const step = tab === 'today' ? 1 : 7;
   const today = todayStr();
 
@@ -100,7 +101,7 @@ export function PlanScreen({ c, Head }) {
     {d.types && !d.error && d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (<>
       {tab === 'today' && <DayView d={d} date={date} dept={dept} today={today} myId={myStaff?.id} />}
       {tab === 'mine' && <MineView d={d} ws={ws} staff={myStaff} byStaff={byStaff} today={today} />}
-      {tab === 'week' && <WeekView d={d} ws={ws} dept={dept} byStaff={byStaff} today={today} myId={myStaff?.id} />}
+      {tab === 'week' && <WeekView d={d} ws={ws} dept={dept} byStaff={byStaff} today={today} myId={myStaff?.id} isMgr={c.isMgr} />}
     </>)}
 
     {dlg === 'import' && <ImportDialog types={d.types || {}} onClose={() => setDlg(null)} onDone={wk => { setDlg(null); if (wk) setDate(wk); c.bump(); }} />}
@@ -202,7 +203,7 @@ function MineView({ d, ws, staff, byStaff, today }) {
   );
 }
 
-function WeekView({ d, ws, dept, byStaff, today, myId }) {
+function WeekView({ d, ws, dept, byStaff, today, myId, isMgr }) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const inWeek = new Set((d.rows || []).filter(r => r.plan_date >= ws).map(r => r.staff_id));
   const list = d.staff.filter(s => (s.active || inWeek.has(s.id)) && (!dept || s.department === dept));
@@ -232,7 +233,7 @@ function WeekView({ d, ws, dept, byStaff, today, myId }) {
         </tbody>
       </table>
     </div>
-    {d.notes && <div className="card"><h2>Notlar</h2><p className="pre">{d.notes}</p></div>}
+    {d.notes && isMgr && <div className="card"><h2>Notlar</h2><p className="pre">{d.notes}</p></div>}
   </>);
 }
 
