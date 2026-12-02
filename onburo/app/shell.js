@@ -8,6 +8,7 @@ export const PAGES = {
   mine: { label: 'Görevlerim', short: 'Görevlerim', group: 'Günlük' },
   bilgi: { label: 'Bilgilendirme', short: 'Bilgi', group: 'Günlük' },
   shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
+  plan: { label: 'Vardiya planı', short: 'Plan', group: 'Günlük' },
   handover: { label: 'Devir notları', short: 'Devir', group: 'Günlük' },
   request: { label: 'Talep / Takip', short: 'Talep', group: 'Günlük' },
   groups: { label: 'Gruplar', short: 'Gruplar', group: 'Günlük' },

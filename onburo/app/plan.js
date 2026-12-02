@@ -1,0 +1,387 @@
+'use client';
+/* Vardiya planı: haftalık Excel planı uygulamada. Herkes okur; admin / süpervizör Excel yükler.
+   Not: Pazartesi için yazılan C (gece) vardiyası Salı 00:00-08:00 arasıdır; "A + F" A'nın başlangıcından F'nin bitişine kadardır. */
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { todayStr, addDays, monday, fmtD, zonedIso } from '../lib/util';
+import { readWorkbook, parseWorkbook, rangeText, fmtClock, slotOf } from '../lib/shiftplan';
+import { Modal, Segmented, Field, Msg, Loading, LoadError, Empty, toast, ask, errText, useModalClean } from './ui';
+
+const DAY = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+const dayName = s => DAY[(new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7];
+const codeText = r => (r.absence_code || (r.end_code && r.end_code !== r.start_code ? `${r.start_code} + ${r.end_code}` : r.start_code));
+
+/* Satırın saat metni. C gibi ertesi gün başlayan vardiyada bunu açıkça yazar. */
+function timeText(r, types) {
+  const a = types[r.start_code], b = types[r.end_code || r.start_code];
+  if (!a || !b) return '';
+  return a.start_offset > 0 ? `${fmtClock(a.start_time, 0)}-${fmtClock(b.end_time, 0)} (ertesi gün)` : rangeText(a, b);
+}
+
+/* Plan, vardiya ve izin tiplerini yükler. c.ver değişince (canlı yenileme, içe aktarma) yeniden okunur. */
+function usePlan(ws, ver) {
+  const [s, setS] = useState({ loading: true, error: null });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const [ty, ab, st, pl, ds, nt] = await Promise.all([
+        supabase.from('shift_types').select('*').order('sort'),
+        supabase.from('absence_types').select('*').order('sort'),
+        supabase.from('staff').select('*').order('sort_order'),
+        // Bir gün öncesi de alınır: önceki günün C vardiyası bugün 00:00-08:00 arası sürer
+        supabase.from('staff_plan').select('*').gte('plan_date', addDays(ws, -1)).lte('plan_date', addDays(ws, 6)),
+        supabase.from('daily_stats').select('*').gte('plan_date', ws).lte('plan_date', addDays(ws, 6)),
+        supabase.from('plan_notes').select('body').eq('week_start', ws).maybeSingle()
+      ]);
+      if (!live) return;
+      const error = [ty, ab, st, pl, ds, nt].find(x => x.error)?.error;
+      if (error) { setS({ loading: false, error }); return; }
+      setS({
+        loading: false, error: null,
+        types: Object.fromEntries((ty.data || []).map(t => [t.code, t])),
+        absences: Object.fromEntries((ab.data || []).map(t => [t.code, t])),
+        staff: st.data || [], rows: pl.data || [],
+        stats: Object.fromEntries((ds.data || []).map(x => [x.plan_date, x])),
+        notes: nt.data?.body || ''
+      });
+    })();
+    return () => { live = false; };
+  }, [ws, ver, attempt]);
+  return [s, () => { setS(x => ({ ...x, loading: true, error: null })); setAttempt(a => a + 1); }];
+}
+
+/* ---------- Ekran ---------- */
+export function PlanScreen({ c, Head }) {
+  const [tab, setTab] = useState('today');
+  const [date, setDate] = useState(todayStr());
+  const [dept, setDept] = useState('');
+  const [dlg, setDlg] = useState(null);
+  const ws = monday(date);
+  const [d, retry] = usePlan(ws, c.ver);
+  const step = tab === 'today' ? 1 : 7;
+  const today = todayStr();
+
+  const myStaff = d.staff?.find(s => s.profile_id === c.me.id);
+  const depts = useMemo(() => [...new Set((d.staff || []).filter(s => s.active).map(s => s.department).filter(Boolean))], [d.staff]);
+  const byStaff = useMemo(() => {
+    const m = {};
+    for (const r of d.rows || []) (m[r.staff_id] ||= {})[r.plan_date] = r;
+    return m;
+  }, [d.rows]);
+
+  return (<>
+    <Head page="plan" sub="Haftalık çalışma planı">
+      {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('staff')}>Personel</button>}
+      {c.isMgr && <button type="button" className="btn" onClick={() => setDlg('import')}>Excel yükle</button>}
+    </Head>
+
+    <div className="toolbar">
+      <Segmented label="Görünüm" value={tab} onChange={setTab} options={[['today', 'Gün'], ['mine', 'Planım'], ['week', 'Hafta']]} />
+      <div className="plannav">
+        <button type="button" className="btn ghost sm" aria-label="Önceki" onClick={() => setDate(addDays(date, -step))}>‹</button>
+        <button type="button" className="btn ghost sm" onClick={() => setDate(today)} disabled={tab === 'today' ? date === today : ws === monday(today)}>Bugün</button>
+        <button type="button" className="btn ghost sm" aria-label="Sonraki" onClick={() => setDate(addDays(date, step))}>›</button>
+        <b className="plantitle">{tab === 'today' ? `${fmtD(date)} ${dayName(date)}` : `${fmtD(ws)} – ${fmtD(addDays(ws, 6))}`}</b>
+      </div>
+      {tab !== 'mine' && depts.length > 1 && (
+        <select className="auto" aria-label="Bölüm" value={dept} onChange={e => setDept(e.target.value)}>
+          <option value="">Tüm bölümler</option>
+          {depts.map(x => <option key={x}>{x}</option>)}
+        </select>
+      )}
+    </div>
+
+    {d.loading && !d.types && <Loading rows={3} />}
+    {d.error && <LoadError error={d.error} onRetry={retry} />}
+    {d.types && !d.error && !d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (
+      <Empty title="Bu hafta için plan yüklenmemiş">{c.isMgr ? 'Sağ üstteki "Excel yükle" ile haftalık planı yükleyebilirsiniz.' : 'Plan yayınlandığında burada görünür.'}</Empty>
+    )}
+    {d.types && !d.error && d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (<>
+      {tab === 'today' && <DayView d={d} date={date} dept={dept} today={today} myId={myStaff?.id} />}
+      {tab === 'mine' && <MineView d={d} ws={ws} staff={myStaff} byStaff={byStaff} today={today} />}
+      {tab === 'week' && <WeekView d={d} ws={ws} dept={dept} byStaff={byStaff} today={today} myId={myStaff?.id} />}
+    </>)}
+
+    {dlg === 'import' && <ImportDialog types={d.types || {}} onClose={() => setDlg(null)} onDone={wk => { setDlg(null); if (wk) setDate(wk); c.bump(); }} />}
+    {dlg === 'staff' && <StaffDialog c={c} onClose={() => setDlg(null)} />}
+  </>);
+}
+
+const Chip = ({ r, types, absences }) => {
+  if (r.absence_code) return <span className={`pchip is-abs ${r.absence_code === 'OFF' ? 'is-off' : ''}`} title={absences[r.absence_code]?.label}>{r.absence_code}</span>;
+  return <span className="pchip" title={timeText(r, types)}>{codeText(r)}</span>;
+};
+const Extras = ({ r }) => (<>
+  {r.block && <span className="badge is-info">{r.block} blok</span>}
+  {r.uncertain && <span className="badge is-late" title="Excel'de soru işareti var">?</span>}
+</>);
+
+/* Şu an vardiyada olanlar (Kıbrıs saatine göre, ertesi güne taşan vardiyalar dahil) */
+function onDutyNow(d, dept) {
+  const now = Date.now(); const out = [];
+  for (const r of d.rows) {
+    if (r.absence_code) continue;
+    const sl = slotOf(r, d.types); if (!sl) continue;
+    if (now >= Date.parse(zonedIso(sl.startDate, sl.startTime)) && now < Date.parse(zonedIso(sl.endDate, sl.endTime))) out.push(r);
+  }
+  const st = Object.fromEntries(d.staff.map(s => [s.id, s]));
+  return out.map(r => ({ r, s: st[r.staff_id] })).filter(x => x.s && (!dept || x.s.department === dept));
+}
+
+function DayView({ d, date, dept, today, myId }) {
+  const st = Object.fromEntries(d.staff.map(s => [s.id, s]));
+  const rows = d.rows.filter(r => r.plan_date === date && st[r.staff_id] && (!dept || st[r.staff_id].department === dept))
+    .sort((a, b) => st[a.staff_id].sort_order - st[b.staff_id].sort_order);
+  const work = rows.filter(r => !r.absence_code);
+  const away = rows.filter(r => r.absence_code);
+  const groups = new Map();
+  for (const r of work) { const k = codeText(r); (groups.get(k) || groups.set(k, []).get(k)).push(r); }
+  const order = k => { const [a, b] = k.split(' + '); return (d.types[a]?.sort ?? 99) * 10 + (b ? d.types[b]?.sort ?? 9 : 0); };
+  const stats = d.stats[date];
+  const duty = date === today ? onDutyNow(d, dept) : null;
+
+  return (<>
+    {stats && (stats.checkin != null || stats.checkout != null || stats.occupied_rooms != null) && (
+      <div className="statrow">
+        {stats.checkin != null && <div><b>{stats.checkin}</b><span>Giriş (C/in)</span></div>}
+        {stats.checkout != null && <div><b>{stats.checkout}</b><span>Çıkış (C/out)</span></div>}
+        {stats.occupied_rooms != null && <div><b>{stats.occupied_rooms}</b><span>Dolu oda</span></div>}
+      </div>
+    )}
+    {duty && (
+      <div className="card">
+        <h2>Şu an vardiyada <span className="badge is-ok">{duty.length}</span></h2>
+        {duty.length ? <div className="namechips">{duty.map(({ r, s }) => <span key={s.id} className={s.id === myId ? 'is-me' : ''}>{s.full_name} <small>{codeText(r)}</small></span>)}</div>
+          : <p className="meta">Şu anda planda vardiyada görünen kimse yok.</p>}
+      </div>
+    )}
+    {[...groups].sort((a, b) => order(a[0]) - order(b[0])).map(([k, list]) => (
+      <details key={k} className="plangroup" open>
+        <summary><span className="pchip">{k}</span> <span>{timeText(list[0], d.types)}</span> <span className="badge">{list.length}</span></summary>
+        <ul className="planlist">
+          {list.map(r => { const s = st[r.staff_id]; return (
+            <li key={r.staff_id} className={s.id === myId ? 'is-me' : ''}>
+              <b>{s.full_name}</b><span className="meta">{s.title}{s.department ? ` · ${s.department}` : ''}</span><Extras r={r} />
+            </li>); })}
+        </ul>
+      </details>
+    ))}
+    {!!away.length && (
+      <details className="plangroup">
+        <summary><span>İzinli / dışarıda</span> <span className="badge">{away.length}</span></summary>
+        <ul className="planlist">
+          {away.map(r => { const s = st[r.staff_id]; return (
+            <li key={r.staff_id} className={s.id === myId ? 'is-me' : ''}>
+              <b>{s.full_name}</b><span className="meta">{s.title}</span><Chip r={r} types={d.types} absences={d.absences} /><span className="meta">{d.absences[r.absence_code]?.label}</span>
+            </li>); })}
+        </ul>
+      </details>
+    )}
+    {!rows.length && <Empty title="Bu gün için kayıt yok" />}
+  </>);
+}
+
+function MineView({ d, ws, staff, byStaff, today }) {
+  if (!staff) return <Empty title="Hesabınız personel listesiyle eşleşmedi">Planınızı görebilmek için yöneticinizin hesabınızı plandaki adınızla eşleştirmesi gerekir.</Empty>;
+  return (
+    <div className="card">
+      <h2>{staff.full_name}</h2>
+      <ul className="planlist">
+        {Array.from({ length: 7 }, (_, i) => addDays(ws, i)).map(dt => {
+          const r = byStaff[staff.id]?.[dt];
+          return (
+            <li key={dt} className={dt === today ? 'is-me' : ''}>
+              <b>{dayName(dt)}</b><span className="meta">{fmtD(dt)}</span>
+              {r ? <><Chip r={r} types={d.types} absences={d.absences} /><span className="meta">{r.absence_code ? d.absences[r.absence_code]?.label : timeText(r, d.types)}</span><Extras r={r} /></> : <span className="meta">—</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function WeekView({ d, ws, dept, byStaff, today, myId }) {
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const inWeek = new Set((d.rows || []).filter(r => r.plan_date >= ws).map(r => r.staff_id));
+  const list = d.staff.filter(s => (s.active || inWeek.has(s.id)) && (!dept || s.department === dept));
+  const depts = [...new Set(list.map(s => s.department))];
+  return (<>
+    <div className="tscroll">
+      <table className="plantable">
+        <thead>
+          <tr><th className="sticky">Ad Soyad</th>{dates.map(x => <th key={x} className={x === today ? 'is-today' : ''}>{dayName(x).slice(0, 3)}<br /><small>{fmtD(x)}</small></th>)}</tr>
+          {['checkin', 'checkout', 'occupied_rooms'].some(k => dates.some(x => d.stats[x]?.[k] != null)) && [['checkin', 'C/in'], ['checkout', 'C/out'], ['occupied_rooms', 'Dolu oda']].map(([k, l]) => (
+            <tr key={k} className="statline"><th className="sticky">{l}</th>{dates.map(x => <td key={x}>{d.stats[x]?.[k] ?? ''}</td>)}</tr>
+          ))}
+        </thead>
+        <tbody>
+          {depts.map(dp => (<Fragment key={dp}>
+            <tr className="deptrow"><th className="sticky" colSpan={8}>{dp || 'Diğer'}</th></tr>
+            {list.filter(s => s.department === dp).map(s => (
+              <tr key={s.id} className={s.id === myId ? 'is-me' : ''}>
+                <th className="sticky" scope="row">{s.full_name}<small>{s.title}</small>{!s.active && <small> · ayrıldı</small>}</th>
+                {dates.map(x => { const r = byStaff[s.id]?.[x]; return (
+                  <td key={x} className={x === today ? 'is-today' : ''}>
+                    {r ? <><Chip r={r} types={d.types} absences={d.absences} />{r.block && <small>{r.block}</small>}{r.uncertain && <small>?</small>}</> : null}
+                  </td>); })}
+              </tr>
+            ))}
+          </Fragment>))}
+        </tbody>
+      </table>
+    </div>
+    {d.notes && <div className="card"><h2>Notlar</h2><p className="pre">{d.notes}</p></div>}
+  </>);
+}
+
+/* ---------- Excel yükleme (önizlemeli) ---------- */
+function ImportDialog({ types, onClose, onDone }) {
+  const clean = useModalClean();
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
+  const [fileName, setFileName] = useState(''); const [plans, setPlans] = useState(null);
+  const [info, setInfo] = useState(null);       // { staffByKey, existing }
+  const [sel, setSel] = useState(new Set()); const [notes, setNotes] = useState({}); const [deact, setDeact] = useState(new Set());
+
+  const pick = async e => {
+    const f = e.target.files?.[0]; if (!f) return;
+    setErr(''); setBusy(true); setPlans(null);
+    try {
+      const sheets = await readWorkbook(await f.arrayBuffer());
+      const parsed = parseWorkbook(sheets, { shiftCodes: Object.keys(types).length ? Object.keys(types) : undefined });
+      const ok = parsed.filter(p => !p.skip);
+      if (!ok.length) throw new Error(parsed[0]?.skip || 'Dosyada haftalık plan bulunamadı.');
+      const [st, ex] = await Promise.all([
+        supabase.from('staff').select('id,full_name,name_key,active'),
+        supabase.from('staff_plan').select('plan_date').gte('plan_date', ok.map(p => p.weekStart).sort()[0]).lte('plan_date', addDays(ok.map(p => p.weekStart).sort().at(-1), 6))
+      ]);
+      if (st.error || ex.error) throw (st.error || ex.error);
+      setPlans(parsed); setFileName(f.name);
+      setInfo({ staffByKey: Object.fromEntries(st.data.map(s => [s.name_key, s])), all: st.data, existing: ex.data.map(x => x.plan_date) });
+      setSel(new Set(ok.map(p => p.weekStart)));
+      setNotes(Object.fromEntries(ok.map(p => [p.weekStart, p.notes.join('\n')])));
+      const keys = new Set(ok.flatMap(p => p.staff.map(s => s.nameKey)));
+      setDeact(new Set(st.data.filter(s => s.active && !keys.has(s.name_key)).map(s => s.id)));
+    } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  };
+
+  const ok = (plans || []).filter(p => !p.skip && sel.has(p.weekStart));
+  const keys = new Set(ok.flatMap(p => p.staff.map(s => s.nameKey)));
+  const fresh = info ? [...new Map(ok.flatMap(p => p.staff).filter(s => !info.staffByKey[s.nameKey]).map(s => [s.nameKey, s])).values()] : [];
+  const back = info ? ok.flatMap(p => p.staff).filter(s => info.staffByKey[s.nameKey] && !info.staffByKey[s.nameKey].active) : [];
+  const missing = info ? info.all.filter(s => s.active && !keys.has(s.name_key)) : [];
+  const legendWarn = (p) => p.legend.filter(l => types[l.code] && rangeText(types[l.code], types[l.code]) !== l.range)
+    .map(l => `${l.code} vardiyası Excel'de ${l.range}, sistemde ${rangeText(types[l.code], types[l.code])}.`);
+
+  const submit = async () => {
+    setErr(''); setBusy(true);
+    const payload = {
+      file_name: fileName,
+      weeks: ok.map(p => ({
+        week_start: p.weekStart, notes: notes[p.weekStart] || '',
+        stats: p.dates.map((dt, i) => ({ date: dt, checkin: p.stats.checkin[i], checkout: p.stats.checkout[i], occupied: p.stats.occ[i] }))
+          .filter(x => x.checkin != null || x.checkout != null || x.occupied != null),
+        staff: p.staff.map(s => ({
+          name: s.name, title: s.title, dept: s.dept, sort: s.sort,
+          days: s.days.filter(Boolean).map(x => ({ date: x.date, start: x.start || null, end: x.end || null, absence: x.code || null, block: x.block || null, uncertain: !!x.uncertain }))
+        }))
+      })),
+      deactivate: missing.filter(s => deact.has(s.id)).map(s => s.id)
+    };
+    const { data, error } = await supabase.rpc('import_shift_plan', { p: payload });
+    setBusy(false);
+    if (error) { setErr(errText(error)); return; }
+    clean(); toast(`Plan yüklendi: ${data.staff} personel, ${data.rows} günlük kayıt${data.deactivated ? `, ${data.deactivated} personel pasif yapıldı` : ''}.`);
+    onDone(payload.weeks[0]?.week_start);
+  };
+
+  return (
+    <Modal title="Haftalık planı Excel'den yükle" subtitle="Dosya önce kontrol edilir; onaylamadan hiçbir şey kaydedilmez." onClose={onClose}>
+      <Field label="Excel dosyası (.xlsx)" hint="Her hafta ayrı sayfa olabilir. Yüklenen haftanın eski planı yenisiyle değiştirilir.">
+        <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={pick} disabled={busy} data-autofocus />
+      </Field>
+      <Msg>{err}</Msg>
+      {busy && !plans && <Loading rows={2} />}
+
+      {plans && plans.map(p => p.skip ? (
+        <div key={p.sheet} className="notice is-warn">Sayfa "{p.sheet}" atlandı: {p.skip}</div>
+      ) : (
+        <div key={p.sheet} className="card">
+          <label className="toggle">
+            <input type="checkbox" checked={sel.has(p.weekStart)} onChange={e => setSel(s => { const n = new Set(s); e.target.checked ? n.add(p.weekStart) : n.delete(p.weekStart); return n; })} />
+            <b>{p.sheet}</b> <span className="meta">{fmtD(p.weekStart)} – {fmtD(p.dates[6])} · {p.staff.length} personel · {p.staff.reduce((n, s) => n + s.days.filter(Boolean).length, 0)} günlük kayıt</span>
+          </label>
+          {info.existing.some(x => x >= p.weekStart && x <= p.dates[6]) && <div className="notice is-warn">Bu hafta için daha önce plan yüklenmiş; yüklerseniz yenisiyle değiştirilir.</div>}
+          {[...p.warnings, ...legendWarn(p)].map((w, i) => <div key={i} className="notice is-warn">{w}</div>)}
+          <Field label="Notlar (Excel'in sağındaki serbest notlar)" optional wide>
+            <textarea rows={Math.min(8, Math.max(3, (notes[p.weekStart] || '').split('\n').length))} value={notes[p.weekStart] || ''} onChange={e => setNotes(n => ({ ...n, [p.weekStart]: e.target.value }))} />
+          </Field>
+        </div>
+      ))}
+
+      {plans && !!fresh.length && <div className="notice"><span><b>Yeni personel ({fresh.length}):</b> {fresh.map(s => s.name).join(', ')}</span></div>}
+      {plans && !!back.length && <div className="notice"><span><b>Yeniden aktif edilecek:</b> {back.map(s => s.name).join(', ')}</span></div>}
+      {plans && !!missing.length && (
+        <div className="card">
+          <h2>Dosyada olmayan personel ({missing.length})</h2>
+          <p className="meta">Plan güncel geldiği için bunlar ayrılmış sayılır. İşaretliler pasif yapılır (geçmiş planları silinmez, uygulama hesapları ayrıca Kullanıcılar sayfasından kapatılır).</p>
+          {missing.map(s => (
+            <label key={s.id} className="toggle"><input type="checkbox" checked={deact.has(s.id)} onChange={e => setDeact(x => { const n = new Set(x); e.target.checked ? n.add(s.id) : n.delete(s.id); return n; })} />{s.full_name}</label>
+          ))}
+        </div>
+      )}
+
+      {plans && (
+        <div className="actions">
+          <button type="button" className="btn ghost" onClick={onClose}>Vazgeç</button>
+          <button type="button" className="btn" onClick={submit} disabled={busy || !ok.length}>{busy ? 'Yükleniyor…' : `${ok.length} haftayı yükle`}</button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------- Personel: uygulama hesabı eşleştirme ve pasif / aktif ---------- */
+function StaffDialog({ c, onClose }) {
+  const [list, setList] = useState(null); const [err, setErr] = useState(''); const [all, setAll] = useState(false);
+  const load = () => supabase.from('staff').select('*').order('sort_order').then(({ data, error }) => { if (error) setErr(errText(error)); else setList(data); });
+  useEffect(() => { load(); }, []);
+  const save = async (s, patch) => {
+    const { data, error } = await supabase.from('staff').update(patch).eq('id', s.id).select('id');
+    if (error || !data?.length) { toast('Kaydedilemedi: ' + (error ? errText(error) : 'yetkiniz yok.'), { error: true }); return; }
+    load(); c.bump();
+  };
+  const taken = new Set((list || []).map(s => s.profile_id).filter(Boolean));
+  return (
+    <Modal title="Plan personeli" subtitle="Uygulama hesabını plandaki kişiyle eşleştirin; kişi 'Planım' ekranında kendi planını görür." onClose={onClose}>
+      <Msg>{err}</Msg>
+      {!list && !err && <Loading rows={3} />}
+      {list && (<>
+        <label className="toggle"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} />Ayrılanları da göster</label>
+        <table className="plantable staffedit">
+          <thead><tr><th>Ad Soyad</th><th>Uygulama hesabı</th><th /></tr></thead>
+          <tbody>
+            {list.filter(s => all || s.active).map(s => (
+              <tr key={s.id} className={s.active ? '' : 'is-off'}>
+                <th scope="row">{s.full_name}<small>{s.title}{s.department ? ` · ${s.department}` : ''}</small></th>
+                <td>
+                  <select aria-label={`${s.full_name} hesabı`} value={s.profile_id || ''} onChange={e => save(s, { profile_id: e.target.value || null })}>
+                    <option value="">— eşleşmedi —</option>
+                    {c.people.filter(p => p.active && (!taken.has(p.id) || p.id === s.profile_id)).map(p => <option key={p.id} value={p.id}>{p.full_name || p.username}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <button type="button" className="btn ghost sm" onClick={async () => {
+                    if (s.active && !(await ask({ title: `${s.full_name} ayrıldı olarak işaretlensin mi?`, body: 'Geçmiş planları kalır; yeni haftalarda listelenmez. Excel\'de tekrar görünürse otomatik aktif olur.', confirm: 'Ayrıldı yap', danger: true }))) return;
+                    save(s, { active: !s.active });
+                  }}>{s.active ? 'Ayrıldı' : 'Aktif et'}</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>)}
+    </Modal>
+  );
+}
