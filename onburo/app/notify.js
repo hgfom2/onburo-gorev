@@ -6,13 +6,30 @@ import { toast } from './ui';
 const supported = () => typeof window !== 'undefined' && 'Notification' in window;
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
+// Vardiya planına göre toplu atamada her görev için ayrı bildirim yerine kısa bir beklemeden sonra tek özet bildirimi gösterilir.
+const autoQueue = new Map();
+let autoTimer = null;
+function queueAuto(n) {
+  autoQueue.set(n.id, n.title);
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => {
+    const titles = [...autoQueue.values()];
+    autoQueue.clear();
+    autoTimer = null;
+    if (!titles.length) return;
+    sysNotify('Vardiya planına göre size görev atandı', titles.length === 1 ? titles[0] : `${titles.length} yeni görev`, 'auto-assign', 'mine');
+  }, 2500);
+}
+
 // Canlı değişiklik (tasks) bana yeni atanmış bir görevse bildir. Şablon/grup tarafından üretilen günlük görevler bildirilmez.
 export function notifyAssigned(p, meId) {
   const n = p.new, o = p.old;
+  if (n && n.assignee !== meId) autoQueue.delete(n.id); // özet beklerken başkasına geçtiyse özetten çıkar
   if (!n || !meId || n.assignee !== meId || n.status !== 'open') return;
   if (p.eventType === 'INSERT') { if (n.template_id || n.group_id || n.created_by === meId) return; }
   else if (p.eventType === 'UPDATE') { if (!o || o.assignee === n.assignee) return; }
   else return;
+  if (n.auto_assigned) { queueAuto(n); return; }
   sysNotify('Size yeni görev atandı', n.title, n.id, 'mine');
 }
 

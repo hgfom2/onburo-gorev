@@ -11,6 +11,16 @@ const DAY = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi
 const dayName = s => DAY[(new Date(s + 'T00:00:00Z').getUTCDay() + 6) % 7];
 const codeText = r => (r.absence_code || (r.end_code && r.end_code !== r.start_code ? `${r.start_code} + ${r.end_code}` : r.start_code));
 
+/* Plan ya da personel eşleşmesi değişince atamayı yeniden dağıtır (ayar kapalıysa veritabanı hiçbir şey yapmaz).
+   Varsayılan aralık: şu anki operasyon günü ile bugün. Yalnızca atanmamış ya da sistemin atadığı açık satırlara dokunur. */
+const reapply = () => supabase.rpc('apply_plan_assignments');
+const autoText = ({ data, error }) => {
+  if (error) return `Görevler plana göre atanamadı: ${errText(error)}`;
+  if (!data?.enabled) return '';
+  const n = data.tasks + data.items;
+  return `Plana göre ${n ? `${n} atama yapıldı` : 'yeni atama gerekmedi'}${data.cleared ? `, ${data.cleared} atama kaldırıldı` : ''}${data.unassigned ? `, ${data.unassigned} görev için uygun kişi yok` : ''}.`;
+};
+
 /* Satırın saat metni. C gibi ertesi gün başlayan vardiyada bunu açıkça yazar. */
 function timeText(r, types) {
   const a = types[r.start_code], b = types[r.end_code || r.start_code];
@@ -73,6 +83,7 @@ export function PlanScreen({ c, Head }) {
 
   return (<>
     <Head page="plan" sub="Haftalık çalışma planı">
+      {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('auto')}>Otomatik atama</button>}
       {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('staff')}>Personel</button>}
       {c.isMgr && <button type="button" className="btn" onClick={() => setDlg('import')}>Excel yükle</button>}
     </Head>
@@ -106,6 +117,7 @@ export function PlanScreen({ c, Head }) {
 
     {dlg === 'import' && <ImportDialog types={d.types || {}} onClose={() => setDlg(null)} onDone={wk => { setDlg(null); if (wk) setDate(wk); c.bump(); }} />}
     {dlg === 'staff' && <StaffDialog c={c} onClose={() => setDlg(null)} />}
+    {dlg === 'auto' && <AutoDialog staff={d.staff || []} onClose={() => setDlg(null)} onDone={() => { setDlg(null); c.bump(); }} />}
   </>);
 }
 
@@ -291,9 +303,10 @@ function ImportDialog({ types, onClose, onDone }) {
       deactivate: missing.filter(s => deact.has(s.id)).map(s => s.id)
     };
     const { data, error } = await supabase.rpc('import_shift_plan', { p: payload });
+    if (error) { setBusy(false); setErr(errText(error)); return; }
+    const auto = await reapply(); // plan değişti: bugünkü görevler yeni plana göre yeniden dağıtılır (ayar açıksa)
     setBusy(false);
-    if (error) { setErr(errText(error)); return; }
-    clean(); toast(`Plan yüklendi: ${data.staff} personel, ${data.rows} günlük kayıt${data.deactivated ? `, ${data.deactivated} personel pasif yapıldı` : ''}.`);
+    clean(); toast(`Plan yüklendi: ${data.staff} personel, ${data.rows} günlük kayıt${data.deactivated ? `, ${data.deactivated} personel pasif yapıldı` : ''}. ${autoText(auto)}`.trim(), auto.error ? { error: true } : {});
     onDone(payload.weeks[0]?.week_start);
   };
 
@@ -352,6 +365,10 @@ function StaffDialog({ c, onClose }) {
     const { data, error } = await supabase.from('staff').update(patch).eq('id', s.id).select('id');
     if (error || !data?.length) { toast('Kaydedilemedi: ' + (error ? errText(error) : 'yetkiniz yok.'), { error: true }); return; }
     load(); c.bump();
+    // Hesap eşleşmesi ya da aktiflik değişti: kişi otomatik atama havuzuna girer ya da çıkar
+    const auto = await reapply();
+    const text = autoText(auto);
+    if (text && (auto.error || auto.data.tasks + auto.data.items + auto.data.cleared > 0)) { toast(text, auto.error ? { error: true } : {}); c.bump(); }
   };
   const taken = new Set((list || []).map(s => s.profile_id).filter(Boolean));
   return (
@@ -382,6 +399,66 @@ function StaffDialog({ c, onClose }) {
             ))}
           </tbody>
         </table>
+      </>)}
+    </Modal>
+  );
+}
+
+/* ---------- Otomatik görev atama ayarı (admin / süpervizör) ---------- */
+function AutoDialog({ staff, onClose, onDone }) {
+  const [cfg, setCfg] = useState(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    supabase.from('assign_settings').select('enabled,departments').eq('id', 1).maybeSingle().then(({ data, error }) => {
+      if (error) setErr(errText(error));
+      else if (!data) setErr('Ayar bulunamadı. migration_v23.sql uygulanmış mı?');
+      else setCfg(data);
+    });
+  }, []);
+  // Hesabı bağlı personelin bölümleri (hesabı olmayan kişiye görev atanamaz)
+  const counts = {};
+  for (const s of staff) if (s.active && s.profile_id && s.department) counts[s.department] = (counts[s.department] || 0) + 1;
+  const names = [...new Set([...Object.keys(counts), ...(cfg?.departments || [])])].sort((a, b) => a.localeCompare(b, 'tr'));
+  const set = f => setCfg(x => ({ ...x, ...f })); // değişiklik yapılınca Modal "kaydedilmedi" uyarısını kendisi izler
+  const toggleDept = (n, on) => set({ departments: on ? [...cfg.departments, n] : cfg.departments.filter(x => x !== n) });
+
+  const save = async () => {
+    if (cfg.enabled && !cfg.departments.length) { setErr('En az bir bölüm seçin.'); return; }
+    setErr(''); setBusy(true);
+    const { data, error } = await supabase.from('assign_settings').update({ enabled: cfg.enabled, departments: cfg.departments }).eq('id', 1).select('id');
+    if (error || !data?.length) { setBusy(false); setErr('Kaydedilemedi: ' + (error ? errText(error) : 'yetkiniz yok.')); return; }
+    const auto = await reapply(); // açıldıysa hemen uygulanır; kapalıysa hiçbir şey yapmaz
+    setBusy(false);
+    toast(`Otomatik atama ${cfg.enabled ? 'açık' : 'kapalı'}. ${autoText(auto)}`.trim(), auto.error ? { error: true } : {});
+    onDone();
+  };
+
+  return (
+    <Modal title="Otomatik görev atama" subtitle="Atanmamış tekrarlayan görevler ve checklist maddeleri, o günkü vardiya planındaki kişilere dengeli dağıtılır." onClose={onClose}>
+      <Msg>{err}</Msg>
+      {!cfg && !err && <Loading rows={2} />}
+      {cfg && (<>
+        <label className="toggle"><input type="checkbox" checked={cfg.enabled} onChange={e => set({ enabled: e.target.checked })} data-autofocus /><b>Vardiya planına göre otomatik ata</b></label>
+        <div className="field">
+          <span className="label">Hangi bölümlerin personeline atansın?</span>
+          <div className="pills" role="group" aria-label="Bölümler">
+            {names.map(n => (
+              <label key={n} className="pill">
+                <input type="checkbox" checked={cfg.departments.includes(n)} onChange={e => toggleDept(n, e.target.checked)} />
+                {n} <span className="meta">{counts[n] || 0} hesaplı kişi</span>
+              </label>
+            ))}
+          </div>
+          <div className="hint">Plandaki bir kişiye atama yapılabilmesi için "Personel" ekranında uygulama hesabıyla eşleşmiş olması gerekir.</div>
+        </div>
+        <div className="notice"><span>
+          <b>Nasıl çalışır?</b> O gün izinli olmayan kişiler arasından, aynı vardiyada o gün en az görevi olana verilir. Rol gücü görev derecesinden düşük olan kişiye verilmez; yönetim kategorisindeki görevler resepsiyonistlere verilmez.
+          Yarım vardiyalar (D, E, F, M…) en çok örtüştükleri vardiyaya sayılır. Elle atadığınız görevlere dokunulmaz; elle değiştirdiğiniz atama sonradan değişmez.
+          Her sabah, plan yüklenince, personel eşleşmesi değişince ve bu pencerede kaydedince çalışır. Biten vardiyaların görevlerine dokunulmaz.
+        </span></div>
+        <div className="actions">
+          <button type="button" className="btn ghost" onClick={onClose}>Vazgeç</button>
+          <button type="button" className="btn" onClick={save} disabled={busy}>{busy ? 'Kaydediliyor…' : cfg.enabled ? 'Kaydet ve uygula' : 'Kaydet'}</button>
+        </div>
       </>)}
     </Modal>
   );

@@ -186,6 +186,7 @@ function Task({ t, c, who, showCat, inShift, fold }) {
           {fresh && <span className="badge is-new">Yeni</span>}
           {lvl > 1 && <span className="badge" title={`Görev derecesi ${lvl} (1 basit, 5 en zor)`}>Derece {lvl}</span>}
           {cash && <span className="badge is-info">Kasa devri</span>}
+          {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Vardiya planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
           <span className="meta">
             {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `${inShift ? '' : `${SHIFT_NAME(t.shift)} · `}Son: ${due}`}
           </span>
@@ -383,7 +384,7 @@ function Main() {
     if (!uid || uid === t.assignee) return;
     const prev = t.assignee;
     if (!(await writeTask(t.id, { assignee: uid }))) return;
-    patch(t.id, { assignee: uid }); bump();
+    patch(t.id, { assignee: uid, auto_assigned: false }); bump(); // elle atama "plana göre" işaretini veritabanında da siler
     toast(`Sorumlu: ${names[uid]}`, prev ? { action: () => assign({ ...t, assignee: uid }, prev, patch) } : {});
   };
 
@@ -841,6 +842,8 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
         }
         done.push(s);
       }
+      // Otomatik atama açıksa bugünkü yeni görev de plana göre dağıtılır (kapalıysa ya da yetki yoksa sessizce atlanır)
+      if (!error && done.length) await supabase.rpc('apply_plan_assignments', { p_from: today, p_to: today });
     } else {
       let due_at;
       if (f.dmode === 'exact') { if (!f.due_local) { setMsg('Tarih ve saat girin.'); return; } due_at = zonedIso(f.due_local.slice(0, 10), f.due_local.slice(11, 16)); }
