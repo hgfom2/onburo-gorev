@@ -1559,3 +1559,8 @@ begin
 end $$;
 revoke execute on function apply_plan_assignments(date, date) from public, anon;
 grant execute on function apply_plan_assignments(date, date) to authenticated, service_role;
+
+
+-- ===== v24: grup görevleri B vardiyasında =====
+alter table group_rules alter column shift set default 'B';
+update group_rules set shift = 'B' where shift <> 'B';

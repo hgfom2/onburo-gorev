@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, fmtD } from '../lib/util';
+import { readBeo, beoKey } from '../lib/beo';
 import { Modal, Menu, Field, Msg, Loading, LoadError, Empty, toast, ask, errText, useModalClean } from './ui';
 
 const WHEN = { arrival: 'İlk giriş günü', daily: 'Her gün (girişten çıkışın bir gün öncesine)', departure: 'Son çıkış günü' };
@@ -18,7 +19,7 @@ const statusOf = (g, today) => {
 export function GroupsScreen({ c, Tasks, Head }) {
   const today = todayStr();
   const [groups, setGroups] = useState([]); const [loaded, setLoaded] = useState(false);
-  const [form, setForm] = useState(null); const [openId, setOpenId] = useState(null);
+  const [form, setForm] = useState(null); const [openId, setOpenId] = useState(null); const [pdfOpen, setPdfOpen] = useState(false);
   const [showOld, setShowOld] = useState(false); const [rulesOpen, setRulesOpen] = useState(false);
   const [loadErr, setLoadErr] = useState(null); const [attempt, setAttempt] = useState(0);
 
@@ -49,6 +50,7 @@ export function GroupsScreen({ c, Tasks, Head }) {
   return (<>
     <Head page="groups" title="Gruplar (BEO)">
       {c.isMgr && <button type="button" className="btn ghost" onClick={() => setRulesOpen(true)}>Grup görev kuralları</button>}
+      {c.isMgr && <button type="button" className="btn ghost" onClick={() => setPdfOpen(true)}>PDF'den ekle</button>}
       {c.isMgr && <button type="button" className="btn" onClick={() => setForm({})}>+ Grup ekle</button>}
     </Head>
     <div className="toolbar">
@@ -88,6 +90,11 @@ export function GroupsScreen({ c, Tasks, Head }) {
         <GroupForm initial={form} onCancel={() => setForm(null)} onDone={async id => { setForm(null); if ((await regen(id)) !== null) toast('Grup kaydedildi, görevler üretildi.'); }} />
       </Modal>
     )}
+    {pdfOpen && c.isMgr && (
+      <Modal title="PDF'den grup ekle" subtitle="Bilgileri kontrol edip düzenleyin; kaydetmeden hiçbir şey oluşturulmaz." onClose={() => setPdfOpen(false)}>
+        <PdfImport groups={groups} onCancel={() => setPdfOpen(false)} onDone={async id => { setPdfOpen(false); if ((await regen(id)) !== null) toast('Grup kaydedildi, görevler üretildi.'); }} />
+      </Modal>
+    )}
     {rulesOpen && c.isMgr && (
       <Modal title="Grup görev kuralları" subtitle={'Her yeni grup için bu kurallardan görev üretilir. Görev adı "Grup adı: kural başlığı" olur.'} onClose={() => setRulesOpen(false)}>
         <RulesEditor c={c} groups={groups} regen={regen} />
@@ -104,13 +111,57 @@ function Details({ g }) {
     [(g.agency || g.agency_contact_name || g.agency_contact) && 'Acente', [g.agency, g.agency_contact_name, g.agency_contact].filter(Boolean).join(' · ')],
     ['Toplantı', g.has_meeting ? 'Var' : 'Yok'],
     [g.meal_payer && 'Yemek', MEAL[g.meal_payer]],
-    [g.events && 'Etkinlikler', g.events],
+    [g.events && 'Etkinlikler', <span style={{ whiteSpace: 'pre-line' }}>{g.events}</span>],
   ].filter(([k]) => k);
   return (
     <dl className="facts">
       {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
     </dl>
   );
+}
+
+/* BEO PDF'i okunur, grup formu dolu açılır; istenirse mevcut grup güncellenir */
+function PdfImport({ groups, onDone, onCancel }) {
+  const [data, setData] = useState(null); const [target, setTarget] = useState('');
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const pick = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMsg(''); setData(null); setBusy(true);
+    try {
+      const d = await readBeo(file);
+      // Aynı acenteden aynı tarihlerde birden çok grup olabilir: eşleşme için grup adı da aynı olmalı
+      const same = groups.find(g => g.status === 'active' && g.arrival === d.arrival && g.departure === d.departure
+        && beoKey(g.agency) === beoKey(d.agency) && beoKey(g.name) === beoKey(d.name));
+      setTarget(same?.id || ''); setData({ ...d, seq: file.name + file.lastModified });
+    } catch (err) {
+      setMsg('PDF okunamadı: ' + errText(err));
+    }
+    setBusy(false);
+  };
+  const old = groups.find(g => g.id === target);
+  const initial = () => {
+    const { seq, ...d } = data;
+    if (!old) return d;
+    // Güncellemede PDF'de boş kalan alanlar korunur; mevcut not silinmez
+    const filled = Object.fromEntries(Object.entries(d).filter(([, v]) => v !== '' && v !== false));
+    const note = !old.note || d.note.includes(old.note) ? d.note : old.note.includes(d.note) ? old.note : `${old.note}\n${d.note}`;
+    return { ...old, ...filled, note };
+  };
+  return (<>
+    <Field label="BEO dosyası (.pdf)"><input type="file" accept=".pdf,application/pdf" onChange={pick} disabled={busy} data-autofocus /></Field>
+    <Msg>{msg}</Msg>
+    {busy && <Loading rows={2} />}
+    {data && (<>
+      <Field label="Kayıt" hint="Bu grup daha önce girildiyse listeden seçip güncelleyin.">
+        <select value={target} onChange={e => setTarget(e.target.value)}>
+          <option value="">Yeni grup oluştur</option>
+          {groups.filter(g => g.status === 'active').map(g => <option key={g.id} value={g.id}>Mevcut grubu güncelle: {g.name} ({fmtD(g.arrival)} – {fmtD(g.departure)})</option>)}
+        </select>
+      </Field>
+      <GroupForm key={`${data.seq}-${target}`} initial={initial()} onDone={onDone} onCancel={onCancel} />
+    </>)}
+  </>);
 }
 
 /* Bileklik rengi ve not: resepsiyonistler de güncelleyebilir */
@@ -123,11 +174,11 @@ function WristNote({ g, onSaved, readOnly }) {
     const { error } = await supabase.from('beo_groups').update({ wristband: w.trim() || null, note: n.trim() || null }).eq('id', g.id);
     if (error) toast('Kaydedilemedi: ' + errText(error), { error: true }); else onSaved();
   };
-  if (readOnly) return (g.wristband || g.note) ? <div className="meta" style={{ marginTop: 6 }}>{g.wristband && <span><b>Bileklik:</b> {g.wristband}</span>}{g.wristband && g.note && ' · '}{g.note && <span><b>Not:</b> {g.note}</span>}</div> : null;
+  if (readOnly) return (g.wristband || g.note) ? <div className="meta" style={{ marginTop: 6 }}>{g.wristband && <span><b>Bileklik:</b> {g.wristband}</span>}{g.wristband && g.note && ' · '}{g.note && <span style={{ whiteSpace: 'pre-line' }}><b>Not:</b> {g.note}</span>}</div> : null;
   return (
     <form className="wrist" onSubmit={save}>
       <Field label="Bileklik rengi"><input value={w} onChange={e => setW(e.target.value)} /></Field>
-      <Field label="Not"><input value={n} onChange={e => setN(e.target.value)} /></Field>
+      <Field label="Not" wide><textarea value={n} onChange={e => setN(e.target.value)} /></Field>
       {dirty && <button className="btn sm">Kaydet</button>}
     </form>
   );
@@ -184,10 +235,10 @@ function GroupForm({ initial, onDone, onCancel }) {
         <div className="grid">
           <Field label="Toplantı"><select value={f.has_meeting ? '1' : ''} onChange={e => setF({ ...f, has_meeting: e.target.value === '1' })}><option value="">Yok</option><option value="1">Var</option></select></Field>
           <Field label="Ekstra yemekler"><select value={f.meal_payer} onChange={set('meal_payer')}><option value="">Belirtilmedi</option><option value="agency">Acente karşılar</option><option value="guest">Misafir öder</option></select></Field>
-          {text('events', 'Etkinlikler', { field: { hint: 'Gala, konser, bar gecesi…' } })}
+          <Field label="Etkinlikler" hint="Gala, konser, bar gecesi…"><textarea value={f.events} onChange={set('events')} /></Field>
           {text('wristband', 'Bileklik rengi')}
         </div>
-        {text('note', 'Notlar')}
+        <Field label="Notlar"><textarea rows={6} value={f.note} onChange={set('note')} /></Field>
       </fieldset>
       {edit && <div className="notice">Tarihler değişirse gerekmeyen açık görevler silinir, yenileri eklenir. Tamamlanan görevler korunur.</div>}
       <Msg>{msg}</Msg>
