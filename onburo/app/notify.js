@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { toast } from './ui';
+import { devicePrefs } from '../lib/prefs';
 
 /* Tarayıcı bildirimi: yalnızca uygulama (sekme) açıkken çalışır; kapalı tarayıcıya bildirim gönderilmez. */
 const supported = () => typeof window !== 'undefined' && 'Notification' in window;
@@ -33,12 +34,29 @@ export function notifyAssigned(p, meId) {
   sysNotify('Size yeni görev atandı', n.title, n.id, 'mine');
 }
 
+// Tarayıcılar sesi ancak kullanıcı sayfaya bir kez dokunduktan sonra çalar
+let audio = null;
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => {
+  try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch {}
+});
+function beep() {
+  if (!audio) return;
+  try {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = 880; g.gain.setValueAtTime(0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.35);
+  } catch {}
+}
+
 /* Tarayıcı bildirimi; izin yoksa veya tarayıcı desteklemiyorsa (bazı telefonlar) uygulama içi bildirim */
 export function sysNotify(title, body, tag, page) {
   const open = () => { window.focus(); window.location.hash = page; };
+  const prefs = devicePrefs();
+  if (!prefs.notify && page !== 'bilgi') return; // bilgilendirme hatırlatmaları her zaman gösterilir
+  if (prefs.sound) beep();
   if (supported() && Notification.permission === 'granted') {
     try {
-      const note = new Notification(title, { body, tag, renotify: true }); // renotify: aynı etiketli hatırlatma yeniden uyarır
+      const note = new Notification(title, { body, tag, renotify: true, silent: !prefs.sound || !!audio }); // renotify: aynı etiketli hatırlatma yeniden uyarır
       note.onclick = () => { open(); note.close(); };
       return;
     } catch {}

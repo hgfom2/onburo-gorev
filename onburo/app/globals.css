@@ -15,8 +15,14 @@
   --h-ctl:36px;--h-sm:30px;
   --side-w:232px;--bottom-h:60px;
 }
+/* Kullanıcı ayarları: açık zemin renkleri koyu tema kurallarından önce gelmeli */
+:root[data-bg="cream"]{--bg:#faf5e8}
+:root[data-bg="blue"]{--bg:#eaf1fc}
+:root[data-bg="green"]{--bg:#ebf6ee}
+:root[data-bg="gray"]{--bg:#e8ebf0}
+:root[data-bg="rose"]{--bg:#fceef1}
 @media (prefers-color-scheme:dark){
-  :root{
+  :root:not([data-theme="light"]){
     --bg:#0b1220;--surface:#131c2e;--surface2:#1a2438;--ink:#e6eaf2;--mute:#a3adc0;
     --line:#26324a;--line2:#3a4968;--control:#66769a;
     --sap:#9ab8f7;--sap2:#b4cbfa;--sap-soft:#1c2a48;--on-sap:#0b1220;
@@ -28,6 +34,19 @@
     color-scheme:dark;
   }
 }
+:root[data-theme="dark"]{
+    --bg:#0b1220;--surface:#131c2e;--surface2:#1a2438;--ink:#e6eaf2;--mute:#a3adc0;
+    --line:#26324a;--line2:#3a4968;--control:#66769a;
+    --sap:#9ab8f7;--sap2:#b4cbfa;--sap-soft:#1c2a48;--on-sap:#0b1220;
+    --ok:#6ee7a0;--ok-bg:#10261c;--late:#fdae6b;--late-bg:#2a1c10;--late-line:#6b451f;
+    --danger:#ff9b93;--danger-bg:#2c161a;--danger-line:#7a3230;--danger-solid:#ff9b93;--on-danger:#250a08;
+    --new:#f2cd6b;--new-bg:#2c2510;
+    --side:#0f1728;--brand:#24407c;
+    --shadow:0 1px 2px rgba(0,0,0,.4);--shadow-lg:0 16px 40px rgba(0,0,0,.6);
+    color-scheme:dark;
+}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-font="large"]{--fs-xs:14px;--fs-sm:15px;--fs:16px;--fs-md:17px;--fs-lg:19px;--fs-xl:25px}
 @media (pointer:coarse){:root{--h-ctl:46px;--h-sm:40px}}
 
 *{box-sizing:border-box}
@@ -385,3 +404,13 @@ td.is-late{color:var(--late);font-weight:700}
 .staffedit th,.staffedit td{text-align:left;white-space:normal}
 .staffedit tr.is-off{opacity:.55}
 @media (max-width:640px){.planlist li>b{min-width:0;flex-basis:100%}.plantable th.sticky{min-width:130px}}
+
+/* Ayarlarım */
+.settings{max-width:720px}
+.settings>.toggle{display:flex}
+.setrow{display:flex;gap:var(--s3);align-items:center;justify-content:space-between;flex-wrap:wrap;margin:var(--s3) 0}
+.swatches{display:flex;gap:var(--s2);flex-wrap:wrap}
+.swatch{min-height:var(--h-ctl);padding:0 var(--s3);border:1px solid var(--control);border-radius:var(--r-sm);color:#101828;cursor:pointer}
+.swatch[aria-pressed="true"]{outline:3px solid var(--sap);outline-offset:1px;font-weight:700}
+.userlink{color:inherit;text-decoration:none;min-width:0}
+.userlink:hover b{text-decoration:underline}
