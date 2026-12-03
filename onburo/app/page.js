@@ -229,7 +229,7 @@ function ByCategory({ list, c, who, inShift, fold }) {
   return groups.map(([k, l]) => {
     const title = <><span className="dot" style={{ background: catColor(c.catList, k.id) }} />{k.name}</>;
     const cards = () => [...l].sort(byDue).map(t => <Task key={t.id} t={t} c={c} who={who} inShift={inShift} fold={fold} />);
-    return fold ? <FoldGroup key={`${fold.key}-${k.id ?? 'none'}`} title={title} list={l} force={fold.force || fold.closed}>{cards}</FoldGroup> : (
+    return fold ? <FoldGroup key={`${fold.key}-${k.id ?? 'none'}`} title={k.name} color={catColor(c.catList, k.id)} list={l} force={fold.force || fold.closed}>{cards}</FoldGroup> : (
       <div key={k.id ?? 'none'} className="grp">
         <h3 className="grph">{title} <span className="count-quiet">{l.length}</span></h3>
         {cards()}
@@ -239,7 +239,7 @@ function ByCategory({ list, c, who, inShift, fold }) {
 }
 
 /* Açılır/kapanır kategori: açık görevi olan açık, hepsi biten kapalı başlar */
-function FoldGroup({ title, list, force, children }) {
+function FoldGroup({ title, color, list, force, children }) {
   const [own, setOpen] = useState(() => list.some(t => t.status === 'open'));
   const open = force || own;
   const active = list.filter(t => t.status !== 'cancelled');
@@ -248,7 +248,7 @@ function FoldGroup({ title, list, force, children }) {
   return (
     <div className="grp">
       <h3 className="grph">
-        <button type="button" className="foldbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="foldbtn" style={{ background: color, color: color === '#e0a800' ? '#101828' : '#fff' }} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'down' : 'right'} size={16} />{title}
           <span className="count-quiet">{done}/{active.length}</span>
           {late > 0 && <span className="badge is-late">{late} gecikti</span>}
