@@ -8,6 +8,8 @@ import { AuditScreen } from './audit';
 import { PlanScreen } from './plan';
 import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
+import { SettingsScreen } from './settings';
+import { useAccountPrefs, useAutoLogout } from '../lib/prefs';
 import { TASK_SELECT, itemsOf, cashOf, ItemsList, ItemsEditor, CashInfo, CashForm } from './checklist';
 import { Shell, PAGES, allowed, useHashPage } from './shell';
 import { Icon, Modal, Menu, Field, Segmented, SearchBox, Msg, Loading, LoadError, Empty, Toasts, AskHost, toast, ask, errText, useModalClean } from './ui';
@@ -360,6 +362,8 @@ function Main() {
   }, [session]);
 
   const ann = useAnnouncements(me?.active ? me.id : null, ver);
+  const account = useAccountPrefs(session === undefined ? undefined : session?.user.id || null);
+  useAutoLogout(!!session, () => { signOut('local'); toast('İşlem yapılmadığı için oturum kapatıldı.'); });
 
   const names = Object.fromEntries(people.map(p => [p.id, p.full_name || p.username || p.email]));
   const bump = () => setVer(v => v + 1);
@@ -390,7 +394,7 @@ function Main() {
 
   const c = { me, myProfile: me, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, pendingAnn: ann.pending.length };
 
-  const signOut = () => { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(); };
+  function signOut(scope) { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(scope === 'local' ? { scope } : undefined); }
 
   if (session === undefined || (session && !meLoaded)) return <main className="centered"><div className="narrow"><Loading rows={3} /></div></main>;
   if (!session) return <Login />;
@@ -399,7 +403,7 @@ function Main() {
       {loadErr
         ? <LoadError error={{ message: loadErr }} onRetry={loadPeople} />
         : <Empty title="Hesap etkin değil">Hesabınız henüz etkinleştirilmemiş. Lütfen yöneticiyle iletişime geçin.</Empty>}
-      <button type="button" className="btn ghost block" onClick={signOut}>Çıkış</button>
+      <button type="button" className="btn ghost block" onClick={() => signOut()}>Çıkış</button>
     </div></main>
   );
 
@@ -412,7 +416,7 @@ function Main() {
 
   return (
     <>
-      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={groupName(me)} unCount={unCount} annCount={ann.pending.length} onSignOut={signOut}>
+      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={groupName(me)} unCount={unCount} annCount={ann.pending.length} onSignOut={() => signOut()}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
         <NotifyPrompt />
         {page === 'mine' && <Mine c={c} />}
@@ -426,6 +430,7 @@ function Main() {
         {page === 'report' && <Report c={c} />}
         {page === 'manage' && <Manage c={c} />}
         {page === 'users' && <Users c={c} />}
+        {page === 'settings' && <SettingsScreen account={account} Head={PageHead} />}
         {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
       </Shell>
       <UrgentPopup key={me.id} c={c} ann={ann} />

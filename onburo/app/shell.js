@@ -17,6 +17,7 @@ export const PAGES = {
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
+  settings: { label: 'Ayarlarım', group: 'Sistem' },
 };
 const BOTTOM = ['mine', 'bilgi', 'shift', 'handover', 'request'];
 export const allowed = (key, isMgr, isAdmin) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin));
@@ -55,7 +56,7 @@ export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, annCo
   ));
   const user = (
     <div className="userbox">
-      <div><b>{userName}</b><span>{roleName}</span></div>
+      <a href="#settings" className="userlink" onClick={() => setMenu(false)}><b>{userName}</b><span>{roleName}</span></a>
       <button type="button" className="btn ghost sm" onClick={onSignOut}><Icon name="out" size={16} />Çıkış</button>
     </div>
   );
