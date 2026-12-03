@@ -1,4 +1,5 @@
--- Güncel şema (v1 + v2 + v3, canlı veritabanıyla eşleşir). Yeni kurulum için Supabase > SQL Editor'de çalıştırın.
+-- Güncel şema (v1 … v23). Yeni kurulum için Supabase > SQL Editor'de baştan sona çalıştırın.
+-- Sonraki değişiklikler migration_vN.sql dosyalarıyla yapılır; her biri burada da ilgili bölüme eklenir.
 create table profiles (
   id uuid primary key references auth.users on delete cascade,
   full_name text not null default '',
@@ -459,6 +460,20 @@ create policy "rules_manage" on group_rules for all to authenticated
 
 -- 6) Canlı yenileme
 alter publication supabase_realtime add table public.beo_groups;
+
+
+-- ===== v9: giriş denemesi sınırı (migration_v9.sql ile aynı) =====
+-- v9: Giriş denemesi sınırı (PIN kaba kuvvet koruması). Yalnızca sunucu (service_role) erişir.
+-- UYGULAMA SIRASI: önce bu SQL, sonra kod. Eski kod bu tabloyu kullanmaz.
+create table login_attempts (
+  id bigint generated always as identity primary key,
+  key text not null,                       -- 'u:<kullanıcı>' veya 'ip:<adres>'
+  at timestamptz not null default now()
+);
+create index on login_attempts (key, at);
+alter table login_attempts enable row level security;   -- politika yok: istemci erişemez
+revoke all on login_attempts from anon, authenticated;
+grant all on login_attempts to service_role;
 
 
 -- ===== v11: Grup bilgileri, grup görevleri yalnızca yönetime =====
@@ -1086,3 +1101,461 @@ create trigger audit_announcement_files after insert or delete on announcement_f
 -- Canlı yenileme
 alter publication supabase_realtime add table public.announcements, public.announcement_reads, public.announcement_files;
 
+
+-- ===== v21 + v22: vardiya planı (migration_v21.sql, migration_v22.sql ile aynı) =====
+-- v21: Vardiya planı (haftalık Excel planının uygulamaya alınması)
+-- Yalnızca yeni tablo ve fonksiyon ekler; mevcut verilere dokunmaz. Uygulama yayınlanmadan ÖNCE çalıştırılmalı.
+
+-- Kişi anahtarı: Türkçe harfler sadeleşir, küçük harf, tek boşluk. lib/shiftplan.js içindeki normName() ile aynı sonucu verir.
+create function norm_name(t text) returns text language sql immutable set search_path = public as $$
+  select btrim(regexp_replace(lower(translate(coalesce(t, ''), 'İIıŞşĞğÜüÖöÇç', 'iiissgguuoocc')), '\s+', ' ', 'g')) $$;
+
+-- Vardiya tipleri. Saatler Kıbrıs duvar saatidir. *_offset: 0 = plandaki günün kendisi, 1 = ertesi gün.
+-- C vardiyası: Pazartesi için yazılan C, Salı 00:00-08:00 arasıdır. "A + F": A'nın başlangıcı, F'nin bitişi.
+create table shift_types (
+  code text primary key check (code ~ '^[A-Z]$'),
+  label text not null,
+  start_time time not null, start_offset int not null default 0 check (start_offset in (0, 1)),
+  end_time time not null,   end_offset int not null default 0 check (end_offset in (0, 1)),
+  sort int not null default 0
+);
+insert into shift_types (code, label, start_time, start_offset, end_time, end_offset, sort) values
+  ('A', 'A vardiyası', '08:00', 0, '16:00', 0, 1),
+  ('B', 'B vardiyası', '16:00', 0, '00:00', 1, 2),
+  ('C', 'C vardiyası (gece)', '00:00', 1, '08:00', 1, 3),
+  ('D', 'D vardiyası', '12:00', 0, '20:00', 0, 4),
+  ('E', 'E vardiyası', '09:00', 0, '18:00', 0, 5),
+  ('F', 'F vardiyası', '10:00', 0, '18:00', 0, 6),
+  ('M', 'M vardiyası', '18:00', 0, '02:00', 1, 7);
+
+-- Vardiya dışı durumlar
+create table absence_types (
+  code text primary key,
+  label text not null,
+  sort int not null default 0
+);
+insert into absence_types (code, label, sort) values
+  ('OFF', 'OFF (haftalık izin)', 1),
+  ('Y.I', 'Yıllık izin', 2),
+  ('A.I', 'Alacak izin', 3),
+  ('U.I', 'Ücretsiz izin', 4),
+  ('R.I', 'Resmi izin', 5),
+  ('CITY', 'Başka otelde görevli', 6);
+
+-- Plan personeli. Uygulama hesabı olmayanlar da (ör. bellboy, buggy) listede olabilir; hesap varsa profile_id ile bağlanır.
+create table staff (
+  id uuid primary key default gen_random_uuid(),
+  full_name text not null check (length(trim(full_name)) > 0),
+  name_key text not null unique,
+  title text not null default '',
+  department text not null default '',
+  sort_order int not null default 0,
+  active boolean not null default true,
+  left_on date,
+  profile_id uuid unique references profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table staff_plan (
+  staff_id uuid not null references staff(id) on delete cascade,
+  plan_date date not null,
+  start_code text references shift_types(code),
+  end_code text references shift_types(code),
+  absence_code text references absence_types(code),
+  block text,                                   -- yalnızca Rezidans (ve santral) satırlarında: A / B / C blok
+  uncertain boolean not null default false,     -- Excel'de "?" varsa
+  primary key (staff_id, plan_date),
+  check ((absence_code is null) <> (start_code is null)),
+  check ((start_code is null) = (end_code is null))
+);
+create index on staff_plan (plan_date);
+
+-- Günlük giriş / çıkış / doluluk (Excel'in üst bloğu)
+create table daily_stats (
+  plan_date date primary key,
+  checkin int check (checkin >= 0),
+  checkout int check (checkout >= 0),
+  occupied_rooms int check (occupied_rooms >= 0)
+);
+
+-- Excel'in sağındaki serbest notlar (hafta başına bir metin)
+create table plan_notes (
+  week_start date primary key,
+  body text not null default '' check (length(body) <= 5000),
+  updated_at timestamptz not null default now(),
+  updated_by uuid references profiles(id) on delete set null default auth.uid()
+);
+
+-- Hangi dosya ne zaman yüklendi
+create table plan_imports (
+  id uuid primary key default gen_random_uuid(),
+  week_start date not null,
+  file_name text,
+  staff_count int not null,
+  row_count int not null,
+  imported_by uuid references profiles(id) on delete set null default auth.uid(),
+  imported_at timestamptz not null default now()
+);
+
+-- Ayrılan personel işaretlenince tarih yazılır, geri açılınca silinir
+create function stamp_staff() returns trigger language plpgsql set search_path = public as $$
+begin
+  if new.active is false and old.active then new.left_on := (now() at time zone 'Europe/Nicosia')::date;
+  elsif new.active and not old.active then new.left_on := null; end if;
+  new.id := old.id; new.name_key := old.name_key; new.full_name := old.full_name; new.created_at := old.created_at;
+  return new;
+end $$;
+revoke execute on function stamp_staff() from public, anon, authenticated;
+create trigger staff_stamp before update on staff for each row execute function stamp_staff();
+
+-- Excel yüklemesi tek işlemde (hepsi ya da hiçbiri). Yalnızca admin / süpervizör.
+-- p = { file_name, weeks: [{ week_start, notes, stats: [{date, checkin, checkout, occupied}],
+--        staff: [{ name, title, dept, sort, days: [{date, start, end, absence, block, uncertain}] }] }],
+--       deactivate: [staff_id, ...] }
+-- Yüklenen haftanın eski planı silinip dosyadakiyle değiştirilir. Dosyadaki personel yoksa eklenir, pasifse yeniden açılır.
+create function import_shift_plan(p jsonb) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  w jsonb; s jsonb; d jsonb; sid uuid; k text; ws date; dt date;
+  n_weeks int := 0; n_staff int := 0; n_rows int := 0; n_off int := 0; wrows int; wstaff int;
+begin
+  if coalesce(my_role(), '') not in ('admin', 'supervisor') then raise exception 'Bu işlem için yetkiniz yok.'; end if;
+  if jsonb_typeof(p -> 'weeks') is distinct from 'array' or jsonb_array_length(p -> 'weeks') = 0 then raise exception 'Yüklenecek hafta yok.'; end if;
+
+  for w in select * from jsonb_array_elements(p -> 'weeks') loop
+    ws := (w ->> 'week_start')::date;
+    if extract(isodow from ws) <> 1 then raise exception '% bir Pazartesi değil.', ws; end if;
+    delete from staff_plan where plan_date between ws and ws + 6;
+    wrows := 0; wstaff := 0;
+
+    for s in select * from jsonb_array_elements(coalesce(w -> 'staff', '[]'::jsonb)) loop
+      k := norm_name(s ->> 'name');
+      if k = '' then raise exception 'Adı boş bir personel satırı var.'; end if;
+      insert into staff (full_name, name_key, title, department, sort_order, active)
+      values (btrim(regexp_replace(s ->> 'name', '\s+', ' ', 'g')), k, coalesce(s ->> 'title', ''), coalesce(s ->> 'dept', ''), coalesce((s ->> 'sort')::int, 0), true)
+      on conflict (name_key) do update
+        set title = excluded.title, department = excluded.department, sort_order = excluded.sort_order, active = true
+      returning id into sid;
+      wstaff := wstaff + 1;
+
+      -- Uygulama hesabı varsa ve ad tek bir hesapla eşleşiyorsa otomatik bağla
+      update staff st set profile_id = pr.id
+        from (select id from profiles where norm_name(full_name) = k) pr
+        where st.id = sid and st.profile_id is null
+          and (select count(*) from profiles where norm_name(full_name) = k) = 1
+          and not exists (select 1 from staff x where x.profile_id = pr.id);
+
+      for d in select * from jsonb_array_elements(coalesce(s -> 'days', '[]'::jsonb)) loop
+        dt := (d ->> 'date')::date;
+        if dt < ws or dt > ws + 6 then raise exception '% tarihi % haftasının dışında.', dt, ws; end if;
+        insert into staff_plan (staff_id, plan_date, start_code, end_code, absence_code, block, uncertain)
+        values (sid, dt, nullif(d ->> 'start', ''), nullif(d ->> 'end', ''), nullif(d ->> 'absence', ''),
+                nullif(btrim(d ->> 'block'), ''), coalesce((d ->> 'uncertain')::boolean, false));
+        wrows := wrows + 1;
+      end loop;
+    end loop;
+
+    for d in select * from jsonb_array_elements(coalesce(w -> 'stats', '[]'::jsonb)) loop
+      dt := (d ->> 'date')::date;
+      if dt < ws or dt > ws + 6 then raise exception '% tarihi % haftasının dışında.', dt, ws; end if;
+      insert into daily_stats (plan_date, checkin, checkout, occupied_rooms)
+      values (dt, (d ->> 'checkin')::int, (d ->> 'checkout')::int, (d ->> 'occupied')::int)
+      on conflict (plan_date) do update set checkin = excluded.checkin, checkout = excluded.checkout, occupied_rooms = excluded.occupied_rooms;
+    end loop;
+
+    if coalesce(btrim(w ->> 'notes'), '') <> '' then
+      insert into plan_notes (week_start, body, updated_at, updated_by) values (ws, btrim(w ->> 'notes'), now(), auth.uid())
+      on conflict (week_start) do update set body = excluded.body, updated_at = now(), updated_by = auth.uid();
+    else
+      delete from plan_notes where week_start = ws;
+    end if;
+
+    insert into plan_imports (week_start, file_name, staff_count, row_count) values (ws, left(p ->> 'file_name', 200), wstaff, wrows);
+    n_weeks := n_weeks + 1; n_staff := n_staff + wstaff; n_rows := n_rows + wrows;
+  end loop;
+
+  -- Dosyada artık olmayan (ayrılan) personel
+  update staff set active = false where active and id in (select value::uuid from jsonb_array_elements_text(coalesce(p -> 'deactivate', '[]'::jsonb)));
+  get diagnostics n_off = row_count;
+
+  return jsonb_build_object('weeks', n_weeks, 'staff', n_staff, 'rows', n_rows, 'deactivated', n_off);
+end $$;
+revoke execute on function import_shift_plan(jsonb) from public, anon;
+grant execute on function import_shift_plan(jsonb) to authenticated;
+
+-- Yetkiler: herkes okur; yazma yalnızca import_shift_plan() ile (personel bağlama/pasifleştirme dışında)
+revoke all on shift_types, absence_types, staff, staff_plan, daily_stats, plan_notes, plan_imports from anon, authenticated;
+grant select on shift_types, absence_types, staff, staff_plan, daily_stats, plan_notes, plan_imports to authenticated;
+grant update (profile_id, active, title, department) on staff to authenticated;
+grant all on shift_types, absence_types, staff, staff_plan, daily_stats, plan_notes, plan_imports to service_role;
+alter table shift_types enable row level security;
+alter table absence_types enable row level security;
+alter table staff enable row level security;
+alter table staff_plan enable row level security;
+alter table daily_stats enable row level security;
+alter table plan_notes enable row level security;
+alter table plan_imports enable row level security;
+
+create policy st_read on shift_types for select to authenticated using (my_role() is not null);
+create policy ab_read on absence_types for select to authenticated using (my_role() is not null);
+create policy staff_read on staff for select to authenticated using (my_role() is not null);
+create policy staff_mgr_update on staff for update to authenticated
+  using (my_role() in ('admin', 'supervisor')) with check (my_role() in ('admin', 'supervisor'));
+create policy plan_read on staff_plan for select to authenticated using (my_role() is not null);
+create policy stats_read on daily_stats for select to authenticated using (my_role() is not null);
+-- v22: notlar yalnızca admin ve süpervizöre açık (migration_v22.sql)
+create policy notes_read on plan_notes for select to authenticated using (my_role() in ('admin', 'supervisor'));
+create policy imports_read on plan_imports for select to authenticated using (my_role() in ('admin', 'supervisor'));
+
+
+-- ===== v23: vardiya planına göre otomatik görev atama (migration_v23.sql ile aynı) =====
+-- v23: Vardiya planına göre otomatik görev atama
+-- Şablondan üretilen, atanmamış görevleri ve alt maddeleri o günkü vardiya planındaki kişilere dağıtır.
+-- UYGULAMA SIRASI: 1) bu SQL (Supabase > SQL Editor), 2) kodu yayınla (deploy). Eski kod yeni sütunları kullanmaz, bozulmaz.
+-- Migration sonrası özellik KAPALIDIR (assign_settings.enabled = false). Vardiya planı > "Otomatik atama" ekranından açılır.
+
+-- Sistemin atadığını elle atanandan ayırmak için işaret. Elle atama ya da atamayı kaldırma işareti kendiliğinden siler.
+alter table tasks add column auto_assigned boolean not null default false;
+alter table task_items add column auto_assigned boolean not null default false;
+
+-- Tek satırlık ayar tablosu (id = 1). Yalnızca admin / süpervizör okur ve değiştirir.
+create table assign_settings (
+  id int primary key default 1 check (id = 1),
+  enabled boolean not null default false,
+  departments text[] not null default array['Resepsiyon'] check (cardinality(departments) <= 20)
+);
+insert into assign_settings (id) values (1);
+
+revoke all on assign_settings from anon, authenticated;
+grant select on assign_settings to authenticated;
+grant update (enabled, departments) on assign_settings to authenticated;
+grant all on assign_settings to service_role;
+alter table assign_settings enable row level security;
+create policy assign_read on assign_settings for select to authenticated using (my_role() in ('admin', 'supervisor'));
+create policy assign_update on assign_settings for update to authenticated
+  using (my_role() in ('admin', 'supervisor')) with check (my_role() in ('admin', 'supervisor'));
+create trigger audit_assign_settings after update on assign_settings for each row execute function audit_row();
+
+-- İşaret yalnızca apply_plan_assignments() tarafından yazılır. Diğer herkes için:
+--   yeni satır => false; atanan değişirse => false; aksi halde eski değer korunur (istemci işareti açıp kapatamaz).
+-- Ad sırası önemli: BEFORE tetikleyicileri alfabetik çalışır (tasks_check_assignee < tasks_flag_auto < tasks_guard).
+create function flag_auto_assign() returns trigger language plpgsql set search_path = public as $$
+begin
+  if coalesce(current_setting('app.auto_assign', true), '') = '1' and current_user not in ('authenticated', 'anon') then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then new.auto_assigned := false;
+  elsif new.assignee is distinct from old.assignee then new.auto_assigned := false;
+  else new.auto_assigned := old.auto_assigned;
+  end if;
+  return new;
+end $$;
+revoke execute on function flag_auto_assign() from public, anon, authenticated;
+create trigger tasks_flag_auto before insert or update on tasks for each row execute function flag_auto_assign();
+create trigger task_items_flag_auto before insert or update on task_items for each row execute function flag_auto_assign();
+
+-- Denetim kaydı: otomatik atamalar "Sistem (vardiya planı)" adıyla yazılır (v20 sürümüne tek fark: nm / actor)
+create or replace function audit_row() returns trigger language plpgsql security definer set search_path = public as $$
+declare o jsonb; n jsonb; d jsonb; src jsonb; k text; rid uuid; nm text; lbl text; tt text;
+  sys boolean := coalesce(current_setting('app.auto_assign', true), '') = '1';
+  skip text[] := array['completed_at','completed_by','cancelled_at','cancelled_by','created_at','created_by','updated_at','updated_by','archived_by','email','notify_email','report_path'];
+begin
+  o := case when tg_op in ('UPDATE','DELETE') then to_jsonb(old) end;
+  n := case when tg_op in ('INSERT','UPDATE') then to_jsonb(new) end;
+  src := coalesce(n, o);
+  if tg_op = 'UPDATE' then
+    d := '{}'::jsonb;
+    for k in select jsonb_object_keys(n) loop
+      if k <> all(skip) and (n -> k) is distinct from (o -> k) then
+        d := d || jsonb_build_object(k, jsonb_build_array(o -> k, n -> k));
+      end if;
+    end loop;
+    if d = '{}'::jsonb then return null; end if;
+  else
+    d := src - skip;
+  end if;
+  begin rid := coalesce(src ->> 'id', src ->> 'task_id')::uuid; exception when others then rid := null; end;
+  lbl := coalesce(src ->> 'title', src ->> 'name', src ->> 'label', src ->> 'full_name');
+  if tg_table_name in ('task_items','cash_handovers') then
+    select title into tt from tasks where id = (src ->> 'task_id')::uuid;
+    lbl := coalesce(lbl || ' — ', '') || coalesce(tt, '');
+  end if;
+  if sys then nm := 'Sistem (vardiya planı)';
+  else select full_name into nm from profiles where id = auth.uid();
+  end if;
+  insert into audit_log(actor, actor_name, action, table_name, row_id, label, details)
+    values (case when sys then null else auth.uid() end, nm, tg_op, tg_table_name, rid, lbl, d);
+  return null;
+end $$;
+
+-- Vardiya planına göre otomatik atama.
+--  * Kimler: staff.active, uygulama hesabı (profile_id) bağlı ve aktif, bölümü ayarlardaki listede, o gün izinli değil.
+--  * Vardiya eşlemesi: kişinin plan saatleri (ör. D 12-20, E 09-18, M 18-02) A / B / C pencereleriyle kesiştirilir;
+--    en çok örtüşen vardiya seçilir, eşitlikte erken vardiya. Kişi günde tek vardiyaya sayılır.
+--  * Ne: şablondan üretilmiş (template_id dolu, grup değil), açık görevler ve açık görevlerin tamamlanmamış alt maddeleri.
+--    Yalnızca atanmamış olanlar ya da sistemin kendi atadıkları (auto_assigned) işlenir. Elle atanana dokunulmaz.
+--  * Seçim: o günkü yükü (görev + alt madde) en az olan; kişinin rol gücü >= görev derecesi; yönetime özel kategori resepsiyoniste verilmez.
+--    Eşitlikte düşük rol gücü, sonra personel sırası.
+--  * Kararlılık: sistemin önceki ataması geçerliyse (kişi hâlâ o vardiyada ve yetkili) yerinde kalır; yeniden dağıtılmaz.
+--  * Bitmiş vardiyaların görevlerine dokunulmaz.
+-- p_from / p_to boşsa: şu anki operasyon günü (08:00'e kadar dünün C vardiyası sürer) .. bugün. En çok 15 gün.
+-- Çağıranlar: admin / süpervizör (arayüz) ve service_role (cron).
+create function apply_plan_assignments(p_from date default null, p_to date default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  cfg assign_settings%rowtype;
+  v_now timestamp := now() at time zone 'Europe/Nicosia';
+  v_day date; pool jsonb; work jsonb; loads jsonb; tgt jsonb;
+  r record; v_pick uuid; v_new uuid; v_key text; v_uid text;
+  n_days int := 0; n_tasks int := 0; n_items int := 0; n_kept int := 0; n_cleared int := 0; n_none int := 0;
+begin
+  if auth.uid() is not null and coalesce(my_role(), '') not in ('admin', 'supervisor') then
+    raise exception 'Bu işlem için yetkiniz yok.';
+  end if;
+  select * into cfg from assign_settings where id = 1;
+  if not found or not cfg.enabled then return jsonb_build_object('enabled', false); end if;
+
+  p_from := coalesce(p_from, ((v_now - interval '8 hours'))::date);
+  p_to := coalesce(p_to, v_now::date);
+  if p_to < p_from or p_to - p_from > 14 then raise exception 'Tarih aralığı geçersiz.'; end if;
+
+  perform pg_advisory_xact_lock(hashtext('apply_plan_assignments'));
+  perform set_config('app.auto_assign', '1', true);
+
+  for v_day in select g::date from generate_series(p_from::timestamp, p_to::timestamp, interval '1 day') g loop
+    n_days := n_days + 1;
+
+    -- 1) O gün çalışan kişiler ve en çok örtüştükleri vardiya
+    select coalesce(jsonb_agg(jsonb_build_object('uid', pk.uid, 'shift', pk.shift, 'pw', pk.pw, 'role', pk.role, 'ord', pk.sort_order)), '[]'::jsonb)
+      into pool
+    from (
+      select distinct on (ov.staff_id) ov.staff_id, ov.uid, ov.sort_order, ov.role, ov.pw, ov.shift
+      from (
+        select iv.staff_id, iv.uid, iv.sort_order, iv.role, iv.pw, w.code as shift,
+               extract(epoch from least(iv.e_at, (v_day + w.end_offset) + w.end_time)
+                                - greatest(iv.s_at, (v_day + w.start_offset) + w.start_time)) as secs
+        from (
+          select s.id as staff_id, s.profile_id as uid, s.sort_order, pr.role,
+                 case when pr.role = 'admin' then 5 else pr.power end as pw,
+                 (v_day + a.start_offset) + a.start_time as s_at,
+                 (v_day + b.end_offset) + b.end_time as e_at
+          from staff_plan sp
+          join staff s on s.id = sp.staff_id and s.active and s.profile_id is not null and s.department = any (cfg.departments)
+          join profiles pr on pr.id = s.profile_id and pr.active
+          join shift_types a on a.code = sp.start_code
+          join shift_types b on b.code = sp.end_code
+          where sp.plan_date = v_day and sp.absence_code is null
+        ) iv
+        cross join shift_types w
+        where w.code in ('A', 'B', 'C')
+      ) ov
+      where ov.secs > 0
+      order by ov.staff_id, ov.secs desc, ov.shift
+    ) pk;
+
+    -- 2) İşlenecek görevler ve maddeler (zor olandan kolaya, süreye göre sıralı)
+    select coalesce(jsonb_agg(to_jsonb(z) order by z.ord), '[]'::jsonb)
+      into work
+    from (
+      select w.*, (row_number() over (order by w.lvl desc, w.due_at nulls last, w.title, w.kind, w.sort, w.id))::int as ord
+      from (
+        select 't' as kind, x.id, x.shift, x.level as lvl, coalesce(k.mgr_only, false) as mgr_only,
+               x.assignee, x.auto_assigned as auto, x.due_at, x.title, 0 as sort
+        from tasks x
+        join shift_types sh on sh.code = x.shift
+        left join categories k on k.id = x.category_id
+        where x.due_date = v_day and x.status = 'open' and x.template_id is not null and x.group_id is null
+          and (v_day + sh.end_offset) + sh.end_time > v_now
+        union all
+        select 'i', i.id, x.shift, x.level, coalesce(k.mgr_only, false), i.assignee, i.auto_assigned, x.due_at, x.title, i.sort
+        from task_items i
+        join tasks x on x.id = i.task_id
+        join shift_types sh on sh.code = x.shift
+        left join categories k on k.id = x.category_id
+        where x.due_date = v_day and x.status = 'open' and x.template_id is not null and x.group_id is null
+          and not i.done and (v_day + sh.end_offset) + sh.end_time > v_now
+      ) w
+    ) z;
+
+    -- 3) O günkü mevcut yük: iptal edilmemiş tüm atanmış görevler ve maddeler (elle atananlar ve tamamlananlar dahil)
+    select coalesce(jsonb_object_agg(l.uid::text, l.n), '{}'::jsonb)
+      into loads
+    from (
+      select u.uid, count(*) as n
+      from (
+        select x.assignee as uid from tasks x
+        where x.due_date = v_day and x.status <> 'cancelled' and x.assignee is not null
+        union all
+        select i.assignee from task_items i join tasks x on x.id = i.task_id
+        where x.due_date = v_day and x.status <> 'cancelled' and i.assignee is not null
+      ) u
+      group by u.uid
+    ) l;
+
+    tgt := '{}'::jsonb;
+
+    -- 4) Sistemin önceki ataması hâlâ geçerliyse kalır; geçersizse yük düşer ve yeniden seçilecek
+    for r in select q.kind, q.id, q.shift, q.lvl, q.mgr_only, q.assignee
+             from jsonb_to_recordset(work) as q(kind text, id uuid, shift text, lvl int, mgr_only boolean, assignee uuid, auto boolean)
+             where q.auto and q.assignee is not null loop
+      if exists (select 1 from jsonb_to_recordset(pool) as c(uid uuid, shift text, pw int, role text, ord int)
+                 where c.uid = r.assignee and c.shift = r.shift and c.pw >= r.lvl and not (r.mgr_only and c.role = 'receptionist')) then
+        tgt := tgt || jsonb_build_object(r.kind || ':' || r.id::text, r.assignee);
+      else
+        v_uid := r.assignee::text;
+        loads := jsonb_set(loads, array[v_uid], to_jsonb(greatest(coalesce((loads ->> v_uid)::int, 0) - 1, 0)), true);
+      end if;
+    end loop;
+
+    -- 5) Atanmamış (ya da yeniden seçilecek) her satır için en az yüklü uygun kişi
+    for r in select q.kind, q.id, q.shift, q.lvl, q.mgr_only
+             from jsonb_to_recordset(work) as q(kind text, id uuid, shift text, lvl int, mgr_only boolean, assignee uuid, auto boolean, ord int)
+             where (q.assignee is null or q.auto)
+             order by q.ord loop
+      v_key := r.kind || ':' || r.id::text;
+      if tgt ? v_key then continue; end if;
+      v_pick := null;
+      select c.uid into v_pick
+      from jsonb_to_recordset(pool) as c(uid uuid, shift text, pw int, role text, ord int)
+      where c.shift = r.shift and c.pw >= r.lvl and not (r.mgr_only and c.role = 'receptionist')
+      order by coalesce((loads ->> c.uid::text)::int, 0), c.pw, c.ord, c.uid
+      limit 1;
+      tgt := tgt || jsonb_build_object(v_key, v_pick);
+      if v_pick is not null then
+        v_uid := v_pick::text;
+        loads := jsonb_set(loads, array[v_uid], to_jsonb(coalesce((loads ->> v_uid)::int, 0) + 1), true);
+      end if;
+    end loop;
+
+    -- 6) Yalnızca değişenler yazılır
+    for r in select q.kind, q.id, q.assignee, q.auto
+             from jsonb_to_recordset(work) as q(kind text, id uuid, assignee uuid, auto boolean)
+             where tgt ? (q.kind || ':' || q.id::text) loop
+      v_new := (tgt ->> (r.kind || ':' || r.id::text))::uuid;
+      if v_new is null then
+        if r.auto then
+          if r.kind = 't' then update tasks set assignee = null, auto_assigned = false where id = r.id;
+          else update task_items set assignee = null, auto_assigned = false where id = r.id; end if;
+          n_cleared := n_cleared + 1;
+        else
+          n_none := n_none + 1;
+        end if;
+      elsif r.auto and r.assignee = v_new then
+        n_kept := n_kept + 1;
+      else
+        if r.kind = 't' then
+          update tasks set assignee = v_new, auto_assigned = true where id = r.id;
+          n_tasks := n_tasks + 1;
+        else
+          update task_items set assignee = v_new, auto_assigned = true where id = r.id;
+          n_items := n_items + 1;
+        end if;
+      end if;
+    end loop;
+  end loop;
+
+  perform set_config('app.auto_assign', '', true);
+  return jsonb_build_object('enabled', true, 'days', n_days, 'tasks', n_tasks, 'items', n_items,
+                            'kept', n_kept, 'cleared', n_cleared, 'unassigned', n_none);
+end $$;
+revoke execute on function apply_plan_assignments(date, date) from public, anon;
+grant execute on function apply_plan_assignments(date, date) to authenticated, service_role;

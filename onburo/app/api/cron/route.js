@@ -36,7 +36,13 @@ export async function GET(req) {
   await db.from('audit_log').delete().lt('at', new Date(Date.now() - 365 * 24 * 3600e3).toISOString()); // denetim kayıtları bir yıl saklanır
   await db.from('login_attempts').delete().lt('at', new Date(Date.now() - 24 * 3600e3).toISOString()); // eski giriş denemelerini temizle
 
-  // 2) E-posta hatırlatma (yalnızca "bildirim e-postası" girilmiş kullanıcılara)
+  // 2) Vardiya planına göre otomatik atama (Vardiya planı > Otomatik atama açıksa). Dünün C vardiyası 08:00'e kadar sürdüğü için dünden başlar.
+  //    Hata cron'u düşürmez: görevler atamasız kalır, yöneticiler elle atar.
+  let assigned = null;
+  const { data: auto, error: autoError } = await db.rpc('apply_plan_assignments', { p_from: catchUp[0] ?? addDays(today, -1), p_to: today });
+  if (autoError) console.error('cron: otomatik atama yapılamadı', autoError.message); else assigned = auto;
+
+  // 3) E-posta hatırlatma (yalnızca "bildirim e-postası" girilmiş kullanıcılara)
   let sent = 0;
   if (process.env.RESEND_API_KEY) {
     const { data: open } = await db.from('tasks').select('title,shift,due_date,due_at,assignee')
@@ -60,5 +66,5 @@ export async function GET(req) {
       if (r.ok) sent++;
     }
   }
-  return Response.json({ today, generated: genError ? 0 : rows.length, caughtUp: catchUp, emails: sent, error: genError?.message }, { status: genError ? 500 : 200 });
+  return Response.json({ today, generated: genError ? 0 : rows.length, caughtUp: catchUp, assigned, assignError: autoError?.message, emails: sent, error: genError?.message }, { status: genError ? 500 : 200 });
 }

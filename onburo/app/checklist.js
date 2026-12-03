@@ -6,7 +6,7 @@ import { Icon, Field, Msg, toast, errText } from './ui';
 import { canTake, powerOf } from '../lib/util';
 
 /* Görev sorgularına alt maddeleri ve kasa devri kaydını ekler */
-export const TASK_SELECT = '*, task_items(id,label,assignee,done,sort), cash_handovers(giver,receiver,report_path)';
+export const TASK_SELECT = '*, task_items(id,label,assignee,done,sort,auto_assigned), cash_handovers(giver,receiver,report_path)';
 const one = x => (Array.isArray(x) ? x[0] : x) || null; // PostgREST bire-bir ilişkiyi nesne ya da dizi döndürebilir
 export const itemsOf = t => [...(t.task_items || [])].sort((a, b) => a.sort - b.sort);
 export const cashOf = t => one(t.cash_handovers);
@@ -35,7 +35,8 @@ export function ItemsList({ t, c, fold }) {
   const reassign = async (i, uid) => {
     const { data, error } = await supabase.from('task_items').update({ assignee: uid || null }).eq('id', i.id).select('id');
     if (error || !data?.length) { fail(error); return; }
-    c.patch(t.id, { task_items: t.task_items.map(x => (x.id === i.id ? { ...x, assignee: uid || null } : x)) });
+    // Elle atama "plana göre" işaretini veritabanı tetikleyicisi siler; ekranda da aynısı yapılır
+    c.patch(t.id, { task_items: t.task_items.map(x => (x.id === i.id ? { ...x, assignee: uid || null, auto_assigned: false } : x)) });
   };
   return (
     <div className="items">
@@ -50,6 +51,7 @@ export function ItemsList({ t, c, fold }) {
             <input type="checkbox" checked={i.done} disabled={t.status === 'cancelled' || powerOf(c.me) < (t.level || 1)} title={powerOf(c.me) < (t.level || 1) ? 'Rol gücünüz bu görev derecesi için yetersiz' : undefined} onChange={() => tick(i)} />
             <span>{i.label}</span>
           </label>
+          {i.auto_assigned && i.assignee && <span className="badge" title="Vardiya planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu maddeye bir daha dokunmaz.">Plana göre</span>}
           {c.isMgr
             ? <select className="assign" value={i.assignee || ''} onChange={e => reassign(i, e.target.value)} aria-label={`Sorumlu: ${i.label}`}>
                 <option value="">Atanmamış</option>
