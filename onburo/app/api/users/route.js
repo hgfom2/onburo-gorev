@@ -4,7 +4,7 @@ import { noStoreFetch } from '../../../lib/nostore';
 export const dynamic = 'force-dynamic';
 
 const db = () => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: noStoreFetch } });
-const GROUPS = { admin: { role: 'admin', power: 5 }, supervisor: { role: 'supervisor', power: 5 }, receptionist: { role: 'receptionist', power: 3 }, santralist: { role: 'receptionist', power: 2 }, trainee: { role: 'receptionist', power: 1 } };
+const GROUPS = { admin: { role: 'admin', power: 5 }, manager: { role: 'admin', power: 5 }, rezidans: { role: 'receptionist', power: 2 }, bellboy: { role: 'receptionist', power: 2 }, buggy: { role: 'receptionist', power: 2 }, supervisor: { role: 'supervisor', power: 5 }, receptionist: { role: 'receptionist', power: 3 }, santralist: { role: 'receptionist', power: 2 }, trainee: { role: 'receptionist', power: 1 } };
 const powerOk = n => Number.isInteger(n) && n >= 1 && n <= 5;
 const userOk = u => /^[a-z0-9._-]{3,30}$/.test(u);
 const pinOk = p => /^\d{4,6}$/.test(p);
@@ -61,7 +61,7 @@ export async function PATCH(req) {
   if (!b.id) return bad('Kullanıcı seçilmedi.');
   if (b.group && !GROUPS[b.group]) return bad('Geçersiz kullanıcı grubu.');
   if (b.power !== undefined && !powerOk(Number(b.power))) return bad('Rol gücü 1 ile 5 arasında olmalı.');
-  if (b.id === me && ((b.group && b.group !== 'admin') || b.active === false)) return bad('Kendi yönetici yetkinizi veya hesabınızı kapatamazsınız.');
+  if (b.id === me && ((b.group && GROUPS[b.group].role !== 'admin') || b.active === false)) return bad('Kendi yönetici yetkinizi veya hesabınızı kapatamazsınız.');
   const { data: cur } = await sb.from('profiles').select('username').eq('id', b.id).single();
   const upd = {}; const auth = {};
   if (b.full_name !== undefined) upd.full_name = String(b.full_name).trim();

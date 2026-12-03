@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { supabase } from '../lib/supabase';
+import { supabase, setReadOnly } from '../lib/supabase';
+import { RolesScreen, previewProfile } from './roles';
 import { todayStr, opDayStr, addDays, monday, SHIFT_END, NIGHT_END, dateOf, shiftDateOf, timeOf, fmtD, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, GROUPS, LEVELS, powerOf, canTake } from '../lib/util';
 import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
@@ -76,7 +77,8 @@ function Loaded({ s, children, rows }) {
 /* Her ekran kendi görev listesini ve not sayılarını tutar (ortak state yok, eski cevaplar yok sayılır) */
 function useTaskScreen(base, load, deps) {
   const s = useLoad(load, base.ver, deps);
-  const tasks = s.data;
+  // Veritabanı yöneticiye her şeyi verir; önizlemede yönetim kategorisi ayrıca gizlenir
+  const tasks = base.preview && !base.isMgr ? s.data.filter(t => !base.catList.find(k => k.id === t.category_id)?.mgr_only) : s.data;
   const [noteCounts, setNoteCounts] = useState({});
   const ids = tasks.map(t => t.id).join(',');
   useEffect(() => {
@@ -313,6 +315,7 @@ function Main() {
   const [ver, setVer] = useState(0);
   const [editing, setEditing] = useState(null);
   const [unCount, setUnCount] = useState(0);
+  const [preview, setPreview] = useState(null); // { group, userId }
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -328,11 +331,16 @@ function Main() {
     setMe((p.data || []).find(x => x.id === session.user.id) || null);
     setMeLoaded(true);
   }, [session]);
-  useEffect(() => { if (!session) { setMe(null); setMeLoaded(false); setEditing(null); return; } loadPeople(); }, [session, loadPeople]);
+  useEffect(() => { if (!session) { setMe(null); setMeLoaded(false); setEditing(null); setReadOnly(false); setPreview(null); return; } loadPeople(); }, [session, loadPeople]);
   useEffect(() => { setEditing(null); }, [hashPage]);
 
-  const isMgr = !!me && me.active && (me.role === 'admin' || me.role === 'supervisor');
-  const isAdmin = !!me && me.active && me.role === 'admin';
+  const realAdmin = !!me && me.active && me.role === 'admin';
+  const pv = preview && realAdmin ? preview : null;
+  const view = pv ? previewProfile(pv, people) : me;
+  const isMgr = !!view && view.active && (view.role === 'admin' || view.role === 'supervisor');
+  const isAdmin = !!view && view.active && view.role === 'admin';
+  const startPreview = p => { setReadOnly(true); setEditing(null); setPreview(p); goto('mine'); };
+  const stopPreview = () => { setReadOnly(false); setEditing(null); setPreview(null); goto('roles'); };
 
   useEffect(() => {
     if (!isMgr) return;
@@ -354,6 +362,7 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'cash_handovers' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'beo_groups' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'handover_notes' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);
@@ -392,7 +401,7 @@ function Main() {
     toast(`Sorumlu: ${names[uid]}`, prev ? { action: () => assign({ ...t, assignee: uid }, prev, patch) } : {});
   };
 
-  const c = { me, myProfile: me, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, pendingAnn: ann.pending.length };
+  const c = { me: view, myProfile: view, preview: !!pv, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, pendingAnn: pv ? 0 : ann.pending.length };
 
   function signOut(scope) { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(scope === 'local' ? { scope } : undefined); }
 
@@ -416,10 +425,11 @@ function Main() {
 
   return (
     <>
-      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={me.full_name || me.username} roleName={groupName(me)} unCount={unCount} annCount={ann.pending.length} onSignOut={() => signOut()}>
+      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={view.full_name || view.username} roleName={groupName(view)} unCount={unCount} annCount={c.pendingAnn} onSignOut={() => signOut()}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
-        <NotifyPrompt />
-        {page === 'mine' && <Mine c={c} />}
+        {pv && <div className="notice is-warn previewbar" role="status"><b>Önizleme: {groupName(view)}</b><span>{view.full_name || view.username} · salt okunur</span><button type="button" className="btn sm push" onClick={stopPreview}>Önizlemeden çık</button></div>}
+        {!pv && <NotifyPrompt />}
+        {page === 'mine' && <Mine key={view.id} c={c} />}
         {page === 'bilgi' && <AnnouncementsScreen c={c} ann={ann} Head={PageHead} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'plan' && <PlanScreen c={c} Head={PageHead} />}
@@ -430,10 +440,11 @@ function Main() {
         {page === 'report' && <Report c={c} />}
         {page === 'manage' && <Manage c={c} />}
         {page === 'users' && <Users c={c} />}
-        {page === 'settings' && <SettingsScreen account={account} Head={PageHead} />}
+        {page === 'settings' && (pv ? <><PageHead page="settings" /><Empty title="Ayarlar kişiseldir">Bu sayfa önizlemede gösterilmez.</Empty></> : <SettingsScreen account={account} Head={PageHead} />)}
+        {page === 'roles' && <RolesScreen c={c} Head={PageHead} onStart={startPreview} />}
         {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
       </Shell>
-      <UrgentPopup key={me.id} c={c} ann={ann} />
+      {!pv && <UrgentPopup key={me.id} c={c} ann={ann} />}
       {e && (
         <Modal key={`${e.kind}-${e.data.id || 'new'}`} title={dialogTitle} subtitle={['cancel', 'notes', 'cash'].includes(e.kind) ? e.data.title : undefined} onClose={close}>
           {e.kind === 'cancel' && <CancelForm t={e.data} c={c} onCancel={close} onDone={() => { toast('Görev iptal edildi.'); saved(); }} />}
@@ -1087,6 +1098,7 @@ function Users({ c }) {
   }, []);
   useEffect(() => { loadContacts(); }, [loadContacts]);
   const call = async (method, body) => {
+    if (c.preview) return 'Önizleme modunda değişiklik yapılamaz.';
     try {
       const r = await fetch('/api/users', { method, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await token()}` }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({})); if (r.ok) loadContacts(); return r.ok ? null : (j.error || 'İşlem başarısız.');
@@ -1133,7 +1145,7 @@ function Users({ c }) {
 
 const GroupFields = ({ v, set, self }) => (<>
   <Field label="Kullanıcı grubu"><select value={v.user_group} onChange={e => set({ ...v, user_group: e.target.value, power: GROUPS[e.target.value].power })}>{Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}</select></Field>
-  <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={v.user_group === 'admin' ? 5 : v.power} disabled={v.user_group === 'admin'} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
+  <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={GROUPS[v.user_group]?.role === 'admin' ? 5 : v.power} disabled={GROUPS[v.user_group]?.role === 'admin'} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
 </>);
 
 function NewUser({ call, onDone, onCancel }) {

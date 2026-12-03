@@ -17,6 +17,7 @@ export const PAGES = {
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
+  roles: { label: 'Rol önizleme', group: 'Sistem', need: 'admin' },
   settings: { label: 'Ayarlarım', group: 'Sistem' },
 };
 const BOTTOM = ['mine', 'bilgi', 'shift', 'handover', 'request'];

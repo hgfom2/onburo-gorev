@@ -53,9 +53,13 @@ export function dueFor(t, date) {
 // Kullanıcı grupları ve rol gücü: görev derecesi (1 basit … 5 en zor) rol gücünü aşan kişiye atanamaz / onun tarafından tamamlanamaz
 export const GROUPS = {
   admin: { label: 'Yönetici', role: 'admin', power: 5 },
+  manager: { label: 'Manager', role: 'admin', power: 5 },
   supervisor: { label: 'Süpervizör', role: 'supervisor', power: 5 },
   receptionist: { label: 'Resepsiyonist', role: 'receptionist', power: 3 },
   santralist: { label: 'Santralist', role: 'receptionist', power: 2 },
+  rezidans: { label: 'Rezidans', role: 'receptionist', power: 2 },
+  bellboy: { label: 'Bellboy', role: 'receptionist', power: 2 },
+  buggy: { label: 'Buggy Driver', role: 'receptionist', power: 2 },
   trainee: { label: 'Trainee', role: 'receptionist', power: 1 }
 };
 export const LEVELS = { 1: '1 · Basit', 2: '2 · Kolay', 3: '3 · Orta', 4: '4 · Zor', 5: '5 · En zor' };

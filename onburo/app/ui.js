@@ -17,6 +17,7 @@ const ICONS = {
   report: 'M5 20V10 M12 20V4 M19 20v-7',
   users: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   audit: 'M7 3h10v18l-5-3-5 3z M9.5 8h5 M9.5 11.5h5',
+  roles: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
   settings: 'M4 7h9 M19 7h1 M16 4.5v5 M4 17h1 M11 17h9 M8 14.5v5',
   menu: 'M4 7h16 M4 12h16 M4 17h16',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
