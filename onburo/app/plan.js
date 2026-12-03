@@ -5,6 +5,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, addDays, monday, fmtD, zonedIso } from '../lib/util';
 import { readWorkbook, parseWorkbook, rangeText, fmtClock, slotOf } from '../lib/shiftplan';
+import { useLeaves, LeaveTab, covers } from './leave';
 import { Modal, Segmented, Field, Msg, Loading, LoadError, Empty, toast, ask, errText, useModalClean } from './ui';
 
 const DAY = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
@@ -70,6 +71,8 @@ export function PlanScreen({ c, Head }) {
   const [dlg, setDlg] = useState(null);
   const ws = monday(date);
   const [d, retry] = usePlan(ws, c.ver, c.isMgr);
+  const leaves = useLeaves(c.me.id, c.ver);
+  const waiting = c.isAdmin ? (leaves.list || []).filter(r => r.status === 'pending').length : 0;
   const step = tab === 'today' ? 1 : 7;
   const today = todayStr();
 
@@ -89,14 +92,14 @@ export function PlanScreen({ c, Head }) {
     </Head>
 
     <div className="toolbar">
-      <Segmented label="Görünüm" value={tab} onChange={setTab} options={[['today', 'Gün'], ['mine', 'Planım'], ['week', 'Hafta']]} />
-      <div className="plannav">
+      <Segmented label="Görünüm" value={tab} onChange={setTab} options={[['today', 'Gün'], ['mine', 'Planım'], ['week', 'Hafta'], ['leave', c.isAdmin ? `İzin talepleri${waiting ? ` (${waiting})` : ''}` : 'İzin talebi']]} />
+      {tab !== 'leave' && <div className="plannav">
         <button type="button" className="btn ghost sm" aria-label="Önceki" onClick={() => setDate(addDays(date, -step))}>‹</button>
         <button type="button" className="btn ghost sm" onClick={() => setDate(today)} disabled={tab === 'today' ? date === today : ws === monday(today)}>Bugün</button>
         <button type="button" className="btn ghost sm" aria-label="Sonraki" onClick={() => setDate(addDays(date, step))}>›</button>
         <b className="plantitle">{tab === 'today' ? `${fmtD(date)} ${dayName(date)}` : `${fmtD(ws)} – ${fmtD(addDays(ws, 6))}`}</b>
-      </div>
-      {tab !== 'mine' && depts.length > 1 && (
+      </div>}
+      {(tab === 'today' || tab === 'week') && depts.length > 1 && (
         <select className="auto" aria-label="Bölüm" value={dept} onChange={e => setDept(e.target.value)}>
           <option value="">Tüm bölümler</option>
           {depts.map(x => <option key={x}>{x}</option>)}
@@ -106,13 +109,14 @@ export function PlanScreen({ c, Head }) {
 
     {d.loading && !d.types && <Loading rows={3} />}
     {d.error && <LoadError error={d.error} onRetry={retry} />}
-    {d.types && !d.error && !d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (
+    {d.types && !d.error && tab === 'leave' && <LeaveTab c={c} leaves={leaves} absences={d.absences} />}
+    {d.types && !d.error && tab !== 'leave' && !d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (
       <Empty title="Bu hafta için plan yüklenmemiş">{c.isMgr ? 'Sağ üstteki "Excel yükle" ile haftalık planı yükleyebilirsiniz.' : 'Plan yayınlandığında burada görünür.'}</Empty>
     )}
-    {d.types && !d.error && d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (<>
+    {d.types && !d.error && tab !== 'leave' && d.rows.some(r => r.plan_date >= ws && r.plan_date <= addDays(ws, 6)) && (<>
       {tab === 'today' && <DayView d={d} date={date} dept={dept} today={today} myId={myStaff?.id} />}
       {tab === 'mine' && <MineView d={d} ws={ws} staff={myStaff} byStaff={byStaff} today={today} />}
-      {tab === 'week' && <WeekView d={d} ws={ws} dept={dept} byStaff={byStaff} today={today} myId={myStaff?.id} isMgr={c.isMgr} />}
+      {tab === 'week' && <WeekView d={d} ws={ws} dept={dept} byStaff={byStaff} today={today} myId={myStaff?.id} isMgr={c.isMgr} leaves={c.isAdmin ? leaves.list || [] : []} />}
     </>)}
 
     {dlg === 'import' && <ImportDialog types={d.types || {}} onClose={() => setDlg(null)} onDone={wk => { setDlg(null); if (wk) setDate(wk); c.bump(); }} />}
@@ -215,7 +219,8 @@ function MineView({ d, ws, staff, byStaff, today }) {
   );
 }
 
-function WeekView({ d, ws, dept, byStaff, today, myId, isMgr }) {
+function WeekView({ d, ws, dept, byStaff, today, myId, isMgr, leaves }) {
+  const asked = (s, x) => s.profile_id && leaves.find(r => r.user_id === s.profile_id && ['pending', 'approved'].includes(r.status) && covers(r, x));
   const dates = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
   const inWeek = new Set((d.rows || []).filter(r => r.plan_date >= ws).map(r => r.staff_id));
   const list = d.staff.filter(s => (s.active || inWeek.has(s.id)) && (!dept || s.department === dept));
@@ -238,6 +243,7 @@ function WeekView({ d, ws, dept, byStaff, today, myId, isMgr }) {
                 {dates.map(x => { const r = byStaff[s.id]?.[x]; return (
                   <td key={x} className={x === today ? 'is-today' : ''}>
                     {r ? <><Chip r={r} types={d.types} absences={d.absences} />{r.block && <small>{r.block}</small>}{r.uncertain && <small>?</small>}</> : null}
+                    {asked(s, x) && <small className={`badge ${asked(s, x).status === 'pending' ? 'is-new' : 'is-ok'}`} title={asked(s, x).status === 'pending' ? 'Bekleyen talep' : 'Onaylı talep'}>{asked(s, x).code}{asked(s, x).status === 'pending' ? ' ?' : ' ✓'}</small>}
                   </td>); })}
               </tr>
             ))}
