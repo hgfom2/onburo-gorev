@@ -2,6 +2,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase, setReadOnly } from '../lib/supabase';
 import { RolesScreen, previewProfile } from './roles';
+import { usePermissions, canFor } from './perms';
 import { todayStr, opDayStr, addDays, monday, SHIFT_END, NIGHT_END, dateOf, shiftDateOf, timeOf, fmtD, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, GROUPS, LEVELS, powerOf, canTake } from '../lib/util';
 import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
@@ -339,6 +340,8 @@ function Main() {
   const view = pv ? previewProfile(pv, people) : me;
   const isMgr = !!view && view.active && (view.role === 'admin' || view.role === 'supervisor');
   const isAdmin = !!view && view.active && view.role === 'admin';
+  const [permRows, reloadPerms] = usePermissions(me?.active ? me.id : null, ver);
+  const can = canFor(permRows, view);
   const startPreview = p => { setReadOnly(true); setEditing(null); setPreview(p); goto('mine'); };
   const stopPreview = () => { setReadOnly(false); setEditing(null); setPreview(null); goto('roles'); };
 
@@ -401,7 +404,7 @@ function Main() {
     toast(`Sorumlu: ${names[uid]}`, prev ? { action: () => assign({ ...t, assignee: uid }, prev, patch) } : {});
   };
 
-  const c = { me: view, myProfile: view, preview: !!pv, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, pendingAnn: pv ? 0 : ann.pending.length };
+  const c = { me: view, myProfile: view, preview: !!pv, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, can, permRows, reloadPerms, pendingAnn: pv || !can('bilgilendirmeler', 'view') ? 0 : ann.pending.length };
 
   function signOut(scope) { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(scope === 'local' ? { scope } : undefined); }
 
@@ -416,7 +419,7 @@ function Main() {
     </div></main>
   );
 
-  const ok = allowed(hashPage, isMgr, isAdmin);
+  const ok = allowed(hashPage, isMgr, isAdmin, can);
   const page = ok ? hashPage : 'mine';
   const close = () => setEditing(null);
   const saved = () => { setEditing(null); bump(); };
@@ -425,7 +428,7 @@ function Main() {
 
   return (
     <>
-      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} userName={view.full_name || view.username} roleName={groupName(view)} unCount={unCount} annCount={c.pendingAnn} onSignOut={() => signOut()}>
+      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} can={can} userName={view.full_name || view.username} roleName={groupName(view)} unCount={unCount} annCount={c.pendingAnn} onSignOut={() => signOut()}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
         {pv && <div className="notice is-warn previewbar" role="status"><b>Önizleme: {groupName(view)}</b><span>{view.full_name || view.username} · salt okunur</span><button type="button" className="btn sm push" onClick={stopPreview}>Önizlemeden çık</button></div>}
         {!pv && <NotifyPrompt />}
@@ -444,7 +447,7 @@ function Main() {
         {page === 'roles' && <RolesScreen c={c} Head={PageHead} onStart={startPreview} />}
         {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
       </Shell>
-      {!pv && <UrgentPopup key={me.id} c={c} ann={ann} />}
+      {!pv && can('bilgilendirmeler', 'view') && <UrgentPopup key={me.id} c={c} ann={ann} />}
       {e && (
         <Modal key={`${e.kind}-${e.data.id || 'new'}`} title={dialogTitle} subtitle={['cancel', 'notes', 'cash'].includes(e.kind) ? e.data.title : undefined} onClose={close}>
           {e.kind === 'cancel' && <CancelForm t={e.data} c={c} onCancel={close} onDone={() => { toast('Görev iptal edildi.'); saved(); }} />}

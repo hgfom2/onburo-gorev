@@ -18,6 +18,7 @@ const statusOf = (g, today) => {
 /* Gruplar sekmesi. Tasks ve Head page.js'te tanımlıdır (döngüsel içe aktarımı önler) */
 export function GroupsScreen({ c, Tasks, Head }) {
   const today = todayStr();
+  const canAdd = c.can('gruplar', 'add'); const canEdit = c.can('gruplar', 'edit'); const canDel = c.can('gruplar', 'delete');
   const [groups, setGroups] = useState([]); const [loaded, setLoaded] = useState(false);
   const [form, setForm] = useState(null); const [openId, setOpenId] = useState(null); const [pdfOpen, setPdfOpen] = useState(false);
   const [showOld, setShowOld] = useState(false); const [rulesOpen, setRulesOpen] = useState(false);
@@ -50,15 +51,15 @@ export function GroupsScreen({ c, Tasks, Head }) {
   return (<>
     <Head page="groups" title="Gruplar (BEO)">
       {c.isMgr && <button type="button" className="btn ghost" onClick={() => setRulesOpen(true)}>Grup görev kuralları</button>}
-      {c.isMgr && <button type="button" className="btn ghost" onClick={() => setPdfOpen(true)}>PDF'den ekle</button>}
-      {c.isMgr && <button type="button" className="btn" onClick={() => setForm({})}>+ Grup ekle</button>}
+      {canAdd && <button type="button" className="btn ghost" onClick={() => setPdfOpen(true)}>PDF'den ekle</button>}
+      {canAdd && <button type="button" className="btn" onClick={() => setForm({})}>+ Grup ekle</button>}
     </Head>
     <div className="toolbar">
       <label className="toggle"><input type="checkbox" checked={showOld} onChange={e => setShowOld(e.target.checked)} />Geçmiş ve iptal edilenleri göster</label>
     </div>
     {!loaded && !loadErr && <Loading rows={2} />}
     {loadErr && <LoadError error={loadErr} onRetry={() => { setLoadErr(null); setAttempt(a => a + 1); }} />}
-    {loaded && !visible.length && <Empty title="Gösterilecek grup yok">{c.isMgr ? 'Yeni bir grup ekleyebilir veya geçmiş grupları açabilirsiniz.' : undefined}</Empty>}
+    {loaded && !visible.length && <Empty title="Gösterilecek grup yok">{canAdd ? 'Yeni bir grup ekleyebilir veya geçmiş grupları açabilirsiniz.' : undefined}</Empty>}
     {visible.map(g => {
       const [st, rank] = statusOf(g, today); const open = openId === g.id;
       return (
@@ -68,29 +69,29 @@ export function GroupsScreen({ c, Tasks, Head }) {
               <h2>{g.name} <span className={`badge ${st === 'Konaklıyor' ? 'is-ok' : rank === 0 ? 'is-info' : ''}`}>{st}</span></h2>
               <div className="meta">{fmtD(g.arrival)} giriş → {fmtD(g.departure)} çıkış</div>
             </div>
-            {c.isMgr && <div className="acts">
-              <button type="button" className="btn ghost sm" aria-expanded={open} onClick={() => setOpenId(open ? null : g.id)}>{open ? 'Görevleri gizle' : 'Görevleri göster'}</button>
+            {(c.isMgr || canEdit || canDel) && <div className="acts">
+              {c.isMgr && <button type="button" className="btn ghost sm" aria-expanded={open} onClick={() => setOpenId(open ? null : g.id)}>{open ? 'Görevleri gizle' : 'Görevleri göster'}</button>}
               {g.status === 'cancelled'
-                ? <button type="button" className="btn ghost sm" onClick={() => setStatus(g, 'active')}>Yeniden aç</button>
-                : <Menu label={`${g.name} işlemleri`} items={[
-                    g.status === 'active' && { label: 'Düzenle', onClick: () => setForm(g) },
-                    g.status === 'active' && { label: 'Görevleri yenile', onClick: () => refresh(g) },
-                    g.status === 'active' && { label: 'Grubu iptal et', danger: true, onClick: () => setStatus(g, 'cancelled') },
+                ? canDel && <button type="button" className="btn ghost sm" onClick={() => setStatus(g, 'active')}>Yeniden aç</button>
+                : (canEdit || canDel) && <Menu label={`${g.name} işlemleri`} items={[
+                    canEdit && g.status === 'active' && { label: 'Düzenle', onClick: () => setForm(g) },
+                    canEdit && g.status === 'active' && { label: 'Görevleri yenile', onClick: () => refresh(g) },
+                    canDel && g.status === 'active' && { label: 'Grubu iptal et', danger: true, onClick: () => setStatus(g, 'cancelled') },
                   ]} />}
             </div>}
           </div>
           <Details g={g} />
-          <WristNote g={g} readOnly={!c.isMgr} onSaved={() => { toast('Bileklik ve not kaydedildi.'); c.bump(); }} />
+          <WristNote g={g} readOnly={!canEdit} onSaved={() => { toast('Bileklik ve not kaydedildi.'); c.bump(); }} />
           {open && c.isMgr && <div className="group-tasks"><Tasks g={g} base={c} /></div>}
         </article>
       );
     })}
-    {form && c.isMgr && (
+    {form && (form.id ? canEdit : canAdd) && (
       <Modal title={form.id ? 'Grubu düzenle' : 'Yeni grup'} onClose={() => setForm(null)}>
         <GroupForm initial={form} onCancel={() => setForm(null)} onDone={async id => { setForm(null); if ((await regen(id)) !== null) toast('Grup kaydedildi, görevler üretildi.'); }} />
       </Modal>
     )}
-    {pdfOpen && c.isMgr && (
+    {pdfOpen && canAdd && (
       <Modal title="PDF'den grup ekle" subtitle="Bilgileri kontrol edip düzenleyin; kaydetmeden hiçbir şey oluşturulmaz." onClose={() => setPdfOpen(false)}>
         <PdfImport groups={groups} onCancel={() => setPdfOpen(false)} onDone={async id => { setPdfOpen(false); if ((await regen(id)) !== null) toast('Grup kaydedildi, görevler üretildi.'); }} />
       </Modal>

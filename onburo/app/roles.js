@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { GROUPS } from '../lib/util';
 import { PAGES, allowed } from './shell';
 import { Field } from './ui';
+import { PermissionsCard, canFor } from './perms';
 
 export const SAMPLE_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -16,17 +17,18 @@ export function previewProfile(preview, people) {
 
 export function RolesScreen({ c, Head, onStart }) {
   return (<>
-    <Head page="roles" sub="Ekranların her rolde nasıl göründüğünü inceleyin" />
-    {Object.keys(GROUPS).map(k => <RoleCard key={k} k={k} people={c.people} onStart={onStart} />)}
+    <Head page="roles" sub="Grupların yetkilerini düzenleyin ve ekranlarını önizleyin" />
+    <PermissionsCard c={c} />
+    {Object.keys(GROUPS).map(k => <RoleCard key={k} k={k} people={c.people} permRows={c.permRows} onStart={onStart} />)}
   </>);
 }
 
-function RoleCard({ k, people, onStart }) {
+function RoleCard({ k, people, permRows, onStart }) {
   const g = GROUPS[k];
   const users = people.filter(p => p.active && p.user_group === k);
   const [userId, setUserId] = useState('');
   const isAdmin = g.role === 'admin'; const isMgr = isAdmin || g.role === 'supervisor';
-  const pages = Object.keys(PAGES).filter(p => allowed(p, isMgr, isAdmin));
+  const pages = Object.keys(PAGES).filter(p => allowed(p, isMgr, isAdmin, canFor(permRows, { active: true, role: g.role, user_group: k })));
   return (
     <div className="card">
       <h2>{g.label} <span className="badge">{users.length} kullanıcı</span></h2>

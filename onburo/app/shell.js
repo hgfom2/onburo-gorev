@@ -2,6 +2,7 @@
 /* Uygulama kabuğu: masaüstünde sol menü; tablet ve telefonda üst başlık + alt sekme çubuğu. */
 import { useEffect, useState } from 'react';
 import { Icon, Modal } from './ui';
+import { pageVisible } from './perms';
 
 // Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
 export const PAGES = {
@@ -17,11 +18,11 @@ export const PAGES = {
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
-  roles: { label: 'Rol önizleme', group: 'Sistem', need: 'admin' },
+  roles: { label: 'Rol yetkileri', group: 'Sistem', need: 'admin' },
   settings: { label: 'Ayarlarım', group: 'Sistem' },
 };
 const BOTTOM = ['mine', 'bilgi', 'shift', 'handover', 'request'];
-export const allowed = (key, isMgr, isAdmin) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin));
+export const allowed = (key, isMgr, isAdmin, can) => !!PAGES[key] && (!PAGES[key].need || (PAGES[key].need === 'mgr' ? isMgr : isAdmin)) && pageVisible(key, can);
 
 /* Açık sayfa adres çubuğunda (#shift gibi) tutulur: yenileme ve geri tuşu aynı sayfaya döner */
 export function useHashPage() {
@@ -35,12 +36,12 @@ export function useHashPage() {
   return page;
 }
 
-export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, annCount, onSignOut, children }) {
+export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, annCount, onSignOut, children }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => { setMenu(false); }, [page]);
   useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
 
-  const keys = Object.keys(PAGES).filter(k => allowed(k, isMgr, isAdmin));
+  const keys = Object.keys(PAGES).filter(k => allowed(k, isMgr, isAdmin, can));
   const link = (k, short) => (
     <a key={k} href={`#${k}`} className="navlink" aria-current={page === k ? 'page' : undefined} onClick={() => setMenu(false)}>
       <Icon name={k} />
@@ -76,7 +77,7 @@ export function Shell({ page, isMgr, isAdmin, userName, roleName, unCount, annCo
       </header>
       <main id="icerik" tabIndex={-1}>{children}</main>
       <nav className="bottombar" aria-label="Hızlı menü">
-        {BOTTOM.map(k => link(k, true))}
+        {BOTTOM.filter(k => keys.includes(k)).map(k => link(k, true))}
         <button type="button" className="navlink" aria-haspopup="dialog" aria-current={BOTTOM.includes(page) ? undefined : 'page'} onClick={() => setMenu(true)}>
           <Icon name="menu" /><span>Menü</span>
           {isMgr && unCount > 0 && <span className="count" aria-hidden="true">{unCount}</span>}
