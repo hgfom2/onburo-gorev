@@ -8,6 +8,7 @@ import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
 import { AuditScreen } from './audit';
 import { PlanScreen } from './plan';
+import { SetupScreen } from './setup';
 import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
 import { SettingsScreen } from './settings';
@@ -366,6 +367,9 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'beo_groups' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'handover_notes' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'leave_requests' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_imports' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'duty_managers' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_events' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);
@@ -442,6 +446,7 @@ function Main() {
         {page === 'un' && <Unassigned c={c} />}
         {page === 'report' && <Report c={c} />}
         {page === 'manage' && <Manage c={c} />}
+        {page === 'setup' && <SetupScreen c={c} Head={PageHead} />}
         {page === 'users' && <Users c={c} />}
         {page === 'settings' && (pv ? <><PageHead page="settings" /><Empty title="Ayarlar kişiseldir">Bu sayfa önizlemede gösterilmez.</Empty></> : <SettingsScreen account={account} Head={PageHead} />)}
         {page === 'roles' && <RolesScreen c={c} Head={PageHead} onStart={startPreview} />}

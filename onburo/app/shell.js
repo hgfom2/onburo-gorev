@@ -16,6 +16,7 @@ export const PAGES = {
   manage: { label: 'Görev ekle', group: 'Planlama', need: 'mgr' },
   un: { label: 'Atanmamış', group: 'Planlama', need: 'mgr' },
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
+  setup: { label: 'Weekly Setup', group: 'Planlama', need: 'admin' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
   roles: { label: 'Rol yetkileri', group: 'Sistem', need: 'admin' },
