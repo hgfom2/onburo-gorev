@@ -1,10 +1,10 @@
 'use client';
-/* Operasyon panosu (günlük): herkes okur. Veriler Weekly Setup'tan gelir. */
+/* Operasyon panosu (gün / hafta): herkes okur. Veriler Weekly Setup'tan gelir. */
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, addDays, monday, fmtD } from '../lib/util';
 import { dayStats, CAPACITY } from '../lib/hotelstats';
-import { Icon, Loading, LoadError, Empty } from './ui';
+import { Icon, Segmented, Loading, LoadError, Empty } from './ui';
 
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
@@ -19,62 +19,114 @@ async function allReservations(ws) {
   }
 }
 
-function useDay(date, ver) {
+/* Haftanın verisi; Pazar'ın "ertesi gün" bilgisi için bir gün fazlası alınır */
+function useWeek(ws, ver) {
   const [s, setS] = useState({ loading: true });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     (async () => {
-      const ws = monday(date);
       const [rz, du, ev] = await Promise.all([
         allReservations(ws),
-        supabase.from('duty_managers').select('*').in('duty_date', [date, addDays(date, 1)]),
-        supabase.from('hotel_events').select('*').in('event_date', [date, addDays(date, 1)]).order('start_time')
+        supabase.from('duty_managers').select('*').gte('duty_date', ws).lte('duty_date', addDays(ws, 7)),
+        supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 7)).order('start_time')
       ]);
       if (!live) return;
       const error = rz.error || du.error || ev.error;
-      setS(error ? { loading: false, error } : { loading: false, date, rows: rz.data, duty: du.data, events: ev.data });
+      setS(error ? { loading: false, error } : { loading: false, ws, rows: rz.data, duty: du.data, events: ev.data });
     })();
     return () => { live = false; };
-  }, [date, ver, attempt]);
+  }, [ws, ver, attempt]);
   const retry = useCallback(() => { setS({ loading: true }); setAttempt(a => a + 1); }, []);
   return [s, retry];
 }
 
+const longDay = (s, opts) => new Date(s + 'T00:00:00Z').toLocaleDateString('tr-TR', { ...opts, timeZone: 'UTC' });
+const tone = score => (score >= 75 ? 'is-urgent' : score >= 55 ? 'is-late' : 'is-info');
+
 export function OpsScreen({ c, Head }) {
+  const [view, setView] = useState('day');
   const [date, setDate] = useState(todayStr());
-  const [d, retry] = useDay(date, c.ver);
-  const day = new Date(date + 'T00:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const ws = monday(date);
+  const [d, retry] = useWeek(ws, c.ver);
+  const week = view === 'week';
+  const step = week ? 7 : 1;
+  const current = week ? ws === monday(todayStr()) : date === todayStr();
+  const sub = week ? `${fmtD(ws)} – ${fmtD(addDays(ws, 6))}` : longDay(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <div className="ops">
-      <Head page="ops" sub={day} />
+      <Head page="ops" sub={sub} />
       <div className="toolbar">
+        <Segmented label="Görünüm" value={view} options={[['day', 'Gün'], ['week', 'Hafta']]} onChange={setView} />
         <div className="datenav">
-          <button type="button" className="btn ghost icon" aria-label="Önceki gün" onClick={() => setDate(addDays(date, -1))}><Icon name="left" /></button>
+          <button type="button" className="btn ghost icon" aria-label={week ? 'Önceki hafta' : 'Önceki gün'} onClick={() => setDate(addDays(date, -step))}><Icon name="left" /></button>
           <input type="date" aria-label="Tarih" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
-          <button type="button" className="btn ghost icon" aria-label="Sonraki gün" onClick={() => setDate(addDays(date, 1))}><Icon name="right" /></button>
+          <button type="button" className="btn ghost icon" aria-label={week ? 'Sonraki hafta' : 'Sonraki gün'} onClick={() => setDate(addDays(date, step))}><Icon name="right" /></button>
         </div>
-        {date !== todayStr() && <button type="button" className="btn ghost" onClick={() => setDate(todayStr())}>Bugün</button>}
+        {!current && <button type="button" className="btn ghost" onClick={() => setDate(todayStr())}>{week ? 'Bu hafta' : 'Bugün'}</button>}
       </div>
-      {d.loading || (!d.error && d.date !== date) ? <Loading rows={4} /> : d.error ? <LoadError error={d.error} onRetry={retry} /> : <Board d={d} date={date} isAdmin={c.isAdmin} />}
+      {d.loading || (!d.error && d.ws !== ws) ? <Loading rows={4} />
+        : d.error ? <LoadError error={d.error} onRetry={retry} />
+        : week ? <Week d={d} ws={ws} isAdmin={c.isAdmin} onDay={x => { setDate(x); setView('day'); }} />
+        : <Board d={d} date={date} isAdmin={c.isAdmin} />}
     </div>
   );
 }
 
+const NoList = ({ isAdmin }) => <Empty title="Bu hafta için rezervasyon listesi yok" action={isAdmin && <a className="btn" href="#setup">Weekly Setup'a git</a>}>Liste yüklendiğinde rakamlar burada görünür.</Empty>;
+
+function Week({ d, ws, isAdmin, onDay }) {
+  if (!d.rows.length) return <NoList isAdmin={isAdmin} />;
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(ws, i);
+    const events = d.events.filter(e => e.event_date === date);
+    return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length) };
+  });
+  const total = f => days.reduce((n, x) => n + f(x.s), 0);
+  const top = f => days.reduce((a, b) => (f(b.s) > f(a.s) ? b : a));
+  const busy = top(s => s.score), full = top(s => s.occupancy);
+  const name = x => longDay(x.date, { weekday: 'long' });
+  return (<>
+    <section className="card ops-sum">
+      <Stat label="Ortalama doluluk" value={`%${Math.round(total(s => s.occupancy) / 7)}`} />
+      <Stat label="Toplam giriş" value={total(s => s.arrivals.rooms)} />
+      <Stat label="Toplam çıkış" value={total(s => s.departures.rooms)} />
+      <Stat label="En yoğun gün" value={`${name(busy)} · ${busy.s.score}`} />
+      <Stat label="En yüksek doluluk" value={`${name(full)} · %${full.s.occupancy}`} />
+    </section>
+    <div className="ops-week">
+      {days.map(({ date, events, duty, s }) => (
+        <section key={date} className={`card ops-day ${date === todayStr() ? 'is-today' : ''}`}>
+          <button type="button" className="btn ghost sm block" onClick={() => onDay(date)} title="Günlük görünümü aç">{longDay(date, { weekday: 'short', day: 'numeric', month: 'short' })}</button>
+          <div><b className="ops-big">{s.score}</b><span className={`badge ${tone(s.score)}`}>{s.level}</span></div>
+          <div><span className="meta">Doluluk %{s.occupancy}</span><progress max={CAPACITY} value={s.occupied.rooms} aria-label="Doluluk" /></div>
+          <dl>
+            {[['Giriş', s.arrivals.rooms], ['Çıkış', s.departures.rooms], ['Hareket', s.arrivals.rooms + s.departures.rooms], ['Dolu oda', s.occupied.rooms],
+              ...s.segments.map(x => [x.name, x.rooms]), ['VIP', s.vip.rooms], ['Balayı', s.honeymoon.rooms]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+          <div><span className="meta">Nöbetçi müdür</span><div>{duty?.full_name || '—'}</div></div>
+          {events.map(e => <div key={e.id} className="ops-chip"><b>{e.venue}</b> {e.start_time?.slice(0, 5)} {e.title}</div>)}
+        </section>
+      ))}
+    </div>
+  </>);
+}
+
 function Board({ d, date, isAdmin }) {
+  const tomorrow = addDays(date, 1);
   const events = d.events.filter(e => e.event_date === date);
-  const next = d.events.filter(e => e.event_date !== date);
+  const next = d.events.filter(e => e.event_date === tomorrow);
   const s = d.rows.length ? dayStats(d.rows, date, events.length) : null;
   const duty = d.duty.find(x => x.duty_date === date);
-  const dutyNext = d.duty.find(x => x.duty_date !== date);
+  const dutyNext = d.duty.find(x => x.duty_date === tomorrow);
   return (<>
-    {!s && <Empty title="Bu hafta için rezervasyon listesi yok" action={isAdmin && <a className="btn" href="#setup">Weekly Setup'a git</a>}>Liste yüklendiğinde rakamlar burada görünür.</Empty>}
+    {!s && <NoList isAdmin={isAdmin} />}
     <div className="ops-top">
       {s && (
         <section className="card ops-score">
           <h2>Yoğunluk skoru</h2>
           <p><b className="ops-big">{s.score}</b> <span className="meta">/ 100</span></p>
-          <span className={`badge ${s.score >= 75 ? 'is-urgent' : s.score >= 55 ? 'is-late' : 'is-info'}`}>{s.level}</span>
+          <span className={`badge ${tone(s.score)}`}>{s.level}</span>
           <p className="meta">Giriş %45 · Çıkış %25 · Doluluk %20 · Özel %10</p>
         </section>
       )}
