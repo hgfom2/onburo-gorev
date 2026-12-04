@@ -150,7 +150,9 @@ function Readers({ a, c }) {
 function Card({ a, c, onConfirm, onEdit, onArchive }) {
   const waiting = needsMe(a, c.me.id);
   const read = myRead(a, c.me.id);
-  const canEdit = c.isAdmin || (c.isMgr && a.created_by === c.me.id);
+  const own = c.isAdmin || a.created_by === c.me.id;
+  const canEdit = own && c.can('bilgilendirmeler', 'edit');
+  const canDel = own && c.can('bilgilendirmeler', 'delete');
   return (
     <article className={`card ann ${waiting ? 'is-waiting' : ''} ${a.priority === 'acil' ? 'is-urgent' : ''}`}>
       <div className="ann-head">
@@ -158,9 +160,9 @@ function Card({ a, c, onConfirm, onEdit, onArchive }) {
           <h2>{a.title}{a.priority === 'acil' && <span className="badge is-urgent">Acil</span>}</h2>
           <div className="meta">{byline(a, c)}</div>
         </div>
-        {canEdit && <Menu label={`İşlemler: ${a.title}`} items={[
-          !a.archived_at && { label: 'Düzenle', onClick: () => onEdit(a) },
-          { label: a.archived_at ? 'Arşivden çıkar' : 'Arşive al', onClick: () => onArchive(a) },
+        {(canEdit || canDel) && <Menu label={`İşlemler: ${a.title}`} items={[
+          canEdit && !a.archived_at && { label: 'Düzenle', onClick: () => onEdit(a) },
+          canDel && { label: a.archived_at ? 'Arşivden çıkar' : 'Arşive al', onClick: () => onArchive(a) },
         ]} />}
       </div>
       <div className="pre">{a.body}</div>
@@ -332,7 +334,7 @@ export function AnnouncementsScreen({ c, ann, Head }) {
 
   return (<>
     <Head page="bilgi" sub={ann.loading ? undefined : ann.pending.length ? `${ann.pending.length} bilgilendirme onayınızı bekliyor` : 'Onay bekleyen bilgilendirmeniz yok'}>
-      {c.isMgr && <button type="button" className="btn" onClick={() => setEditing('new')}>Yeni bilgilendirme</button>}
+      {c.can('bilgilendirmeler', 'add') && <button type="button" className="btn" onClick={() => setEditing('new')}>Yeni bilgilendirme</button>}
     </Head>
     <div className="tabs"><Segmented label="Görünüm" value={tab} onChange={setTab} options={[['current', 'Güncel'], ['archive', 'Arşiv']]} /></div>
     {tab === 'current' && (<>
