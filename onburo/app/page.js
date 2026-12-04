@@ -9,6 +9,7 @@ import { HandoverScreen, HandoverBanner, nowShift } from './handover';
 import { AuditScreen } from './audit';
 import { PlanScreen } from './plan';
 import { SetupScreen } from './setup';
+import { OpsScreen } from './ops';
 import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
 import { SettingsScreen } from './settings';
@@ -437,6 +438,7 @@ function Main() {
         {pv && <div className="notice is-warn previewbar" role="status"><b>Önizleme: {groupName(view)}</b><span>{view.full_name || view.username} · salt okunur</span><button type="button" className="btn sm push" onClick={stopPreview}>Önizlemeden çık</button></div>}
         {!pv && <NotifyPrompt />}
         {page === 'mine' && <Mine key={view.id} c={c} />}
+        {page === 'ops' && <OpsScreen c={c} Head={PageHead} />}
         {page === 'bilgi' && <AnnouncementsScreen c={c} ann={ann} Head={PageHead} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'plan' && <PlanScreen c={c} Head={PageHead} />}

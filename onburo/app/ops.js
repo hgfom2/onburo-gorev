@@ -1,0 +1,174 @@
+'use client';
+/* Operasyon panosu (günlük): herkes okur. Veriler Weekly Setup'tan gelir. */
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { todayStr, addDays, monday, fmtD } from '../lib/util';
+import { dayStats, CAPACITY } from '../lib/hotelstats';
+import { Icon, Loading, LoadError, Empty } from './ui';
+
+const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
+const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
+
+async function allReservations(ws) {
+  const rows = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from('hotel_reservations').select('*').eq('week_start', ws).order('id').range(from, from + PAGE - 1);
+    if (error) return { error };
+    rows.push(...data);
+    if (data.length < PAGE) return { data: rows };
+  }
+}
+
+function useDay(date, ver) {
+  const [s, setS] = useState({ loading: true });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const ws = monday(date);
+      const [rz, du, ev] = await Promise.all([
+        allReservations(ws),
+        supabase.from('duty_managers').select('*').in('duty_date', [date, addDays(date, 1)]),
+        supabase.from('hotel_events').select('*').in('event_date', [date, addDays(date, 1)]).order('start_time')
+      ]);
+      if (!live) return;
+      const error = rz.error || du.error || ev.error;
+      setS(error ? { loading: false, error } : { loading: false, date, rows: rz.data, duty: du.data, events: ev.data });
+    })();
+    return () => { live = false; };
+  }, [date, ver, attempt]);
+  const retry = useCallback(() => { setS({ loading: true }); setAttempt(a => a + 1); }, []);
+  return [s, retry];
+}
+
+export function OpsScreen({ c, Head }) {
+  const [date, setDate] = useState(todayStr());
+  const [d, retry] = useDay(date, c.ver);
+  const day = new Date(date + 'T00:00:00Z').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return (
+    <div className="ops">
+      <Head page="ops" sub={day} />
+      <div className="toolbar">
+        <div className="datenav">
+          <button type="button" className="btn ghost icon" aria-label="Önceki gün" onClick={() => setDate(addDays(date, -1))}><Icon name="left" /></button>
+          <input type="date" aria-label="Tarih" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
+          <button type="button" className="btn ghost icon" aria-label="Sonraki gün" onClick={() => setDate(addDays(date, 1))}><Icon name="right" /></button>
+        </div>
+        {date !== todayStr() && <button type="button" className="btn ghost" onClick={() => setDate(todayStr())}>Bugün</button>}
+      </div>
+      {d.loading || (!d.error && d.date !== date) ? <Loading rows={4} /> : d.error ? <LoadError error={d.error} onRetry={retry} /> : <Board d={d} date={date} isAdmin={c.isAdmin} />}
+    </div>
+  );
+}
+
+function Board({ d, date, isAdmin }) {
+  const events = d.events.filter(e => e.event_date === date);
+  const next = d.events.filter(e => e.event_date !== date);
+  const s = d.rows.length ? dayStats(d.rows, date, events.length) : null;
+  const duty = d.duty.find(x => x.duty_date === date);
+  const dutyNext = d.duty.find(x => x.duty_date !== date);
+  return (<>
+    {!s && <Empty title="Bu hafta için rezervasyon listesi yok" action={isAdmin && <a className="btn" href="#setup">Weekly Setup'a git</a>}>Liste yüklendiğinde rakamlar burada görünür.</Empty>}
+    <div className="ops-top">
+      {s && (
+        <section className="card ops-score">
+          <h2>Yoğunluk skoru</h2>
+          <p><b className="ops-big">{s.score}</b> <span className="meta">/ 100</span></p>
+          <span className={`badge ${s.score >= 75 ? 'is-urgent' : s.score >= 55 ? 'is-late' : 'is-info'}`}>{s.level}</span>
+          <p className="meta">Giriş %45 · Çıkış %25 · Doluluk %20 · Özel %10</p>
+        </section>
+      )}
+      {s && (
+        <section className="card ops-flow">
+          <h2>Doluluk ve hareket</h2>
+          <div className="ops-two">
+            <Move title="Giriş" tone="is-in" m={s.arrivals} />
+            <Move title="Çıkış" tone="is-out" m={s.departures} />
+          </div>
+          <div className="ops-occ">
+            <div><b>Doluluk %{s.occupancy}</b> <span className="meta">({CAPACITY} oda)</span><progress max={CAPACITY} value={s.occupied.rooms} aria-label="Doluluk" /></div>
+            <Stat label="Toplam hareket" value={s.arrivals.rooms + s.departures.rooms} />
+            <Stat label="Dolu oda" value={s.occupied.rooms} />
+          </div>
+        </section>
+      )}
+      <section className="card ops-duty">
+        <h2>Nöbetçi müdür</h2>
+        {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
+        {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
+      </section>
+    </div>
+    <div className="ops-grid">
+      {s && (
+        <div>
+          <section className="card">
+            <h2>Gün sonu dağılımı</h2>
+            <Rows head={['Segment', 'Oda', 'Kişi']} rows={[...s.segments.map(x => [x.name, x.rooms, x.pax]), [<b key="t">Toplam</b>, <b key="r">{s.occupied.rooms}</b>, <b key="p">{s.occupied.pax}</b>]]} />
+          </section>
+          <section className="card">
+            <h2>Grup bilgileri</h2>
+            {s.groups.length
+              ? <Rows head={['Acente / Grup', 'Giriş – Çıkış', 'Oda', 'Kişi']} rows={s.groups.map(g => [<><b>{g.name}</b><div className="meta">{g.agency} · {g.status}</div></>, `${ddmm(g.arrival)} – ${ddmm(g.departure)}`, g.rooms, g.pax])} />
+              : <p className="meta">Bu gün grup yok.</p>}
+          </section>
+        </div>
+      )}
+      {s && (
+        <div>
+          <Guests title="VIP misafirler" g={s.vip} tags />
+          <Guests title="Balayı misafirleri" g={s.honeymoon} />
+        </div>
+      )}
+      <div>
+        <section className="card">
+          <h2>Günün etkinlikleri</h2>
+          {VENUES.map(v => {
+            const list = events.filter(e => e.venue === v);
+            return (
+              <div key={v} className="ops-event">
+                <b>{v}</b>
+                {list.length ? list.map(e => <div key={e.id}>{e.start_time?.slice(0, 5) || '—'} · {e.title} <span className="meta">{e.kind}</span></div>) : <div className="meta">Etkinlik yok</div>}
+              </div>
+            );
+          })}
+          {next.length > 0 && <p className="meta">Ertesi gün: {next.map(e => `${e.venue} – ${e.title}`).join(' · ')}</p>}
+        </section>
+      </div>
+    </div>
+  </>);
+}
+
+const ddmm = s => `${s.slice(8)}/${s.slice(5, 7)}`;
+const Stat = ({ label, value }) => <div><span className="meta">{label}</span><b className="ops-num">{value}</b></div>;
+
+function Move({ title, tone, m }) {
+  return (
+    <div className={`ops-move ${tone}`}>
+      <div><b>{title}</b><b className="ops-big">{m.rooms}</b><span>oda · {m.pax} kişi</span></div>
+      <Rows head={['Dağılım', 'Oda', 'Kişi']} rows={m.split.map(x => [x.name, x.rooms, x.pax])} />
+    </div>
+  );
+}
+
+function Rows({ head, rows }) {
+  return (
+    <table className="ops-table">
+      <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((x, j) => <td key={j}>{x}</td>)}</tr>)}</tbody>
+    </table>
+  );
+}
+
+function Guests({ title, g, tags }) {
+  const fmt = s => <span className={`badge ${s === 'Giriş' ? 'is-ok' : s === 'Çıkış' ? 'is-late' : ''}`}>{s}</span>;
+  return (
+    <section className="card">
+      <h2>{title} <span className="meta">{g.rooms} oda · {g.pax} kişi</span></h2>
+      {g.list.length
+        ? <ul className="ops-list" tabIndex={0} aria-label={title}>{g.list.map(x => (
+          <li key={x.id}><b>{x.room || '—'}</b><span>{x.name}{tags && <small className="meta"> · {x.tag}</small>}</span>{fmt(x.status)}</li>
+        ))}</ul>
+        : <p className="meta">Bu gün kayıt yok.</p>}
+    </section>
+  );
+}

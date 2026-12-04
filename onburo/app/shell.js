@@ -7,6 +7,7 @@ import { pageVisible } from './perms';
 // Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
 export const PAGES = {
   mine: { label: 'Görevlerim', short: 'Görevlerim', group: 'Günlük' },
+  ops: { label: 'Operasyon panosu', short: 'Pano', group: 'Günlük' },
   bilgi: { label: 'Bilgilendirme', short: 'Bilgi', group: 'Günlük' },
   shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
   plan: { label: 'Vardiya planı', short: 'Plan', group: 'Günlük' },
