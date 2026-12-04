@@ -62,7 +62,8 @@ function readSheet(xml, shared) {
     if (!a.r || !body) continue;
     const v = /<v>([\s\S]*?)<\/v>/.exec(body);
     let val = null;
-    if (a.t === 's') val = v ? shared[Number(v[1])] : null;
+    if (a.t === 's') val = v && v[1] !== '' ? shared[Number(v[1])] : null;
+    else if (a.t === 'd') val = v ? v[1] : null; // ISO tarih
     else if (a.t === 'inlineStr') val = [...body.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map(x => xmlText(x[1])).join('');
     else if (a.t === 'str') val = v ? xmlText(v[1]) : null;
     else if (a.t === 'b') val = v ? v[1] === '1' : null;
