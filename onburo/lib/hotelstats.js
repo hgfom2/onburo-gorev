@@ -53,7 +53,7 @@ export function dayStats(all, date, eventCount = 0, rules = []) {
   const guests = test => {
     const order = { 'Giriş': 1, 'İçeride': 2, 'Çıkış': 0 };
     const list = rows.filter(r => test(r) && r.arrival <= date && r.departure >= date)
-      .map(r => ({ id: r.id, room: r.room_no, name: r.guests, tag: r.vip || rules.find(x => x.field === 'special' && vipMatch(r, x))?.value || 'VIP', status: status(r, date) }))
+      .map(r => ({ id: r.id, room: r.room_no, name: r.guests, tag: [r.vip, rules.find(x => x.field === 'voucher' && x.label && vipMatch(r, x))?.label].filter(Boolean).join(' · ') || rules.find(x => x.field === 'special' && vipMatch(r, x))?.value || 'VIP', status: status(r, date) }))
       .sort((a, b) => order[a.status] - order[b.status] || String(a.room).localeCompare(String(b.room), 'tr', { numeric: true }));
     return { list, ...sum(occ.filter(test)) };
   };
