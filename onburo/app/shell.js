@@ -11,7 +11,6 @@ export const PAGES = {
   bilgi: { label: 'Bilgilendirme', short: 'Bilgi', group: 'Günlük' },
   shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
   plan: { label: 'Vardiya planı', short: 'Plan', group: 'Günlük' },
-  training: { label: 'Eğitim', short: 'Eğitim', group: 'Günlük' },
   handover: { label: 'Devir notları', short: 'Devir', group: 'Günlük' },
   request: { label: 'Talep / Takip', short: 'Talep', group: 'Günlük' },
   groups: { label: 'Gruplar', short: 'Gruplar', group: 'Günlük' },
@@ -39,7 +38,7 @@ export function useHashPage() {
   return page;
 }
 
-export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, annCount, trainingCount, onSignOut, children }) {
+export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, annCount, onSignOut, children }) {
   const [menu, setMenu] = useState(false);
   useEffect(() => { setMenu(false); }, [page]);
   useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
@@ -50,7 +49,6 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
       <Icon name={k} />
       <span>{short ? PAGES[k].short : PAGES[k].label}</span>
       {k === 'un' && unCount > 0 && <span className="count" aria-label={`${unCount} atanmamış görev`}>{unCount}</span>}
-      {k === 'training' && trainingCount > 0 && <span className="count" aria-label={`${trainingCount} bekleyen eğitim işi`}>{trainingCount}</span>}
       {k === 'bilgi' && annCount > 0 && <span className="count is-alert" role="img" aria-label={`${annCount} bilgilendirme onay bekliyor`}>!</span>}
     </a>
   );
