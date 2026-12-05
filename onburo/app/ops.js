@@ -215,6 +215,7 @@ function Board({ d, date, isAdmin }) {
               ? <Rows head={['Acente / Grup', 'Giriş – Çıkış', 'Oda', 'Kişi']} rows={s.groups.map(g => [<><b>{g.name}</b><div className="meta">{g.agency} · {g.status}</div></>, `${ddmm(g.arrival)} – ${ddmm(g.departure)}`, g.rooms, g.pax])} />
               : <p className="meta">Bu gün grup yok.</p>}
           </section>
+          <Fx />
         </div>
       )}
       {s && (
@@ -260,6 +261,19 @@ function Rows({ head, rows }) {
       <thead><tr>{head.map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{rows.map((r, i) => <tr key={i}>{r.map((x, j) => <td key={j}>{x}</td>)}</tr>)}</tbody>
     </table>
+  );
+}
+
+function Fx() {
+  const [d, setD] = useState(null);
+  useEffect(() => { fetch('/api/kur').then(r => (r.ok ? r.json() : Promise.reject())).then(setD).catch(() => setD(false)); }, []);
+  const f = n => n.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  return (
+    <section className="card">
+      <h2>Döviz kurları <span className="meta">TCMB{d?.date ? ` · ${d.date}` : ''}</span></h2>
+      {d === null ? <p className="meta">Yükleniyor…</p> : !d ? <p className="meta">Kurlar alınamadı.</p>
+        : <Rows head={['Para birimi', 'Alış', 'Satış']} rows={d.rates.map(r => [`${r.code}/TRY`, f(r.buy), f(r.sell)])} />}
+    </section>
   );
 }
 
