@@ -118,6 +118,7 @@ const VIP_FIELDS = [['vip', 'VIP kodu'], ['special', 'Özel durum'], ['voucher',
 function VipCard({ rules, rows, onDone }) {
   const [busy, setBusy] = useState(false);
   const [voucher, setVoucher] = useState('');
+  const [label, setLabel] = useState('');
   /* Listedeki değerler + kayıtlı kurallar; balayı kayıtları kendi bölümünde gösterilir */
   const options = field => {
     const out = new Map();
@@ -131,14 +132,14 @@ function VipCard({ rules, rows, onDone }) {
   };
   const saved = (field, v) => rules.filter(x => x.field === field && normName(x.value) === normName(v));
   const count = (field, value) => rows.filter(r => !isHoneymoonValue(r.vip) && !isHoneymoonValue(r.special) && vipMatch(r, { field, value })).length;
-  const toggle = async (field, value, on) => {
+  const toggle = async (field, value, on, tag) => {
     setBusy(true);
     const { error } = on
-      ? await supabase.from('hotel_vip_rules').upsert({ field, value })
+      ? await supabase.from('hotel_vip_rules').upsert(tag ? { field, value, label: tag } : { field, value })
       : await supabase.from('hotel_vip_rules').delete().eq('field', field).in('value', saved(field, value).map(x => x.value));
     setBusy(false);
     if (error) { toast('Kaydedilemedi: ' + errText(error), { error: true }); return; }
-    if (field === 'voucher') setVoucher('');
+    if (field === 'voucher') { setVoucher(''); setLabel(''); }
     onDone();
   };
   const pill = (field, v) => (
@@ -146,6 +147,15 @@ function VipCard({ rules, rows, onDone }) {
       <input type="checkbox" checked={saved(field, v).length > 0} disabled={busy} onChange={e => toggle(field, v, e.target.checked)} />{v} ({count(field, v)})
     </label>
   );
+  const short = v => v.trim().toLocaleUpperCase('tr').slice(0, 3);
+  const rename = async (value, e) => {
+    const next = short(e.target.value), prev = saved('voucher', value)[0]?.label || '';
+    e.target.value = next;
+    if (next === prev) return;
+    const { error } = await supabase.from('hotel_vip_rules').update({ label: next }).eq('field', 'voucher').eq('value', value);
+    if (error) { e.target.value = prev; toast('Kaydedilemedi: ' + errText(error), { error: true }); return; }
+    toast('Etiket kaydedildi.'); onDone();
+  };
   const typed = voucher.trim();
   return (
     <div className="card">
@@ -156,13 +166,22 @@ function VipCard({ rules, rows, onDone }) {
         return (
           <div key={field} className="field">
             <span className="label">{label}</span>
-            <div className="pills" role="group" aria-label={label}>{list.length ? list.map(v => pill(field, v)) : <span className="meta">Kayıt yok</span>}</div>
+            <div className="pills" role="group" aria-label={label}>{list.length ? list.map(v => (field !== 'voucher' ? pill(field, v) : (
+              <span key={v} className="pills">
+                {pill(field, v)}
+                <input key={saved(field, v)[0]?.label} className="auto" size={5} maxLength={3} placeholder="Etiket" aria-label={`${v} etiketi`}
+                  defaultValue={saved(field, v)[0]?.label || ''} onBlur={e => rename(v, e)} onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
+              </span>
+            ))) : <span className="meta">Kayıt yok</span>}</div>
           </div>
         );
       })}
-      <form onSubmit={e => { e.preventDefault(); if (typed && !saved('voucher', typed).length) toggle('voucher', typed, true); }}>
+      <form onSubmit={e => { e.preventDefault(); if (typed && !saved('voucher', typed).length) toggle('voucher', typed, true, short(label)); }}>
         <Field label="Voucher ekle" hint="Listeden seçin veya voucher metnini tam yazın.">
           <input list="vip-vouchers" value={voucher} onChange={e => setVoucher(e.target.value)} />
+        </Field>
+        <Field label="Listede görünecek etiket" hint="En çok 3 harf. Boş bırakılırsa VIP yazar." optional>
+          <input className="auto" size={5} maxLength={3} value={label} onChange={e => setLabel(e.target.value)} />
         </Field>
         <datalist id="vip-vouchers">{options('voucher').map(v => <option key={v} value={v} />)}</datalist>
         <div className="actions"><button type="submit" className="btn" disabled={busy || !typed}>Ekle</button></div>
