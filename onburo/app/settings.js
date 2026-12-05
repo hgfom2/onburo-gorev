@@ -45,13 +45,13 @@ export function SettingsScreen({ account, Head }) {
         </div>
         <p className="meta">Arka plan rengi yalnızca açık temada görünür.</p>
         <div className="setrow"><span>Yazı boyutu</span><Segmented label="Yazı boyutu" value={prefs.font} onChange={v => set({ font: v })} options={[['normal', 'Normal'], ['large', 'Büyük']]} /></div>
-        <div className="setrow"><span>Açılış sayfası</span><Segmented label="Açılış sayfası" value={prefs.start_page} onChange={v => set({ start_page: v })} options={[['mine', 'Görevlerim'], ['shift', 'Vardiya'], ['handover', 'Devir']]} /></div>
+        <div className="setrow"><span>Açılış sayfası</span><Segmented label="Açılış sayfası" value={prefs.start_page} onChange={v => set({ start_page: v })} options={[['mine', 'Görevler'], ['shift', 'Vardiya'], ['handover', 'Devir']]} /></div>
       </>)}
     </section>
 
     <section className="card settings">
       <h2>Bildirimler</h2>
-      <p className="meta">Bu cihaz için geçerlidir. Bilgilendirme hatırlatmaları kapatılamaz.</p>
+      <p className="meta">Bu cihaz için geçerlidir. Duyuru hatırlatmaları kapatılamaz.</p>
       <label className="toggle"><input type="checkbox" checked={dev.notify} onChange={e => saveDev({ notify: e.target.checked })} />Görev bildirimleri</label>
       <label className="toggle"><input type="checkbox" checked={dev.sound} onChange={e => saveDev({ sound: e.target.checked })} />Bildirim sesi</label>
       {perm === 'denied' && <div className="notice is-warn">Tarayıcı bildirimleri engellenmiş. Tarayıcının site ayarlarından izin verin.</div>}

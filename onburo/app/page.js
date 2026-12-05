@@ -198,7 +198,7 @@ function Task({ t, c, who, showCat, inShift, fold }) {
           {fresh && <span className="badge is-new">Yeni</span>}
           {lvl > 1 && <span className="badge" title={`Görev derecesi ${lvl} (1 basit, 5 en zor)`}>Derece {lvl}</span>}
           {cash && <span className="badge is-info">Kasa devri</span>}
-          {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Vardiya planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
+          {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Shift planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
           <span className="meta">
             {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `${inShift ? '' : `${SHIFT_NAME(t.shift)} · `}Son: ${due}`}
           </span>
@@ -532,8 +532,8 @@ function Mine({ c: base }) {
     </PageHead>
     {base.pendingAnn > 0 && (
       <div className="notice is-warn" role="alert">
-        <Icon name="alert" size={18} /><b>Bilgilendirmeleri kontrol ediniz</b><span>{base.pendingAnn} bilgilendirme onayınızı bekliyor.</span>
-        <a className="btn sm push" href="#bilgi">Bilgilendirmelere git</a>
+        <Icon name="alert" size={18} /><b>Duyuruları kontrol ediniz</b><span>{base.pendingAnn} duyuru onayınızı bekliyor.</span>
+        <a className="btn sm push" href="#bilgi">Duyuru Merkezi'ne git</a>
       </div>
     )}
     <div className="split">
@@ -579,7 +579,7 @@ function ShiftView({ c: base }) {
   const filtering = !!q || !!status;
   const fold = { key: date, force: !!q, closed: status === 'closed' }; // arama ve "Kapalı" filtresinde eşleşmeler gizli kalmasın
   return (<>
-    <PageHead page="shift" title="Vardiya / Günlük görevler">
+    <PageHead page="shift" title="Vardiya Operasyonları">
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
     </PageHead>
     {date === today && todayStr() !== today && <div className="notice">Gece vardiyası sürüyor: {fmtD(today)} tarihli C vardiyası görevleri bu günün altında listelenir.</div>}

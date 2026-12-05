@@ -6,14 +6,14 @@ import { pageVisible } from './perms';
 
 // Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
 export const PAGES = {
-  mine: { label: 'Görevlerim', short: 'Görevlerim', group: 'Günlük' },
-  ops: { label: 'Operasyon panosu', short: 'Pano', group: 'Günlük' },
-  bilgi: { label: 'Bilgilendirme', short: 'Bilgi', group: 'Günlük' },
-  shift: { label: 'Vardiya / Gün', short: 'Vardiya', group: 'Günlük' },
-  plan: { label: 'Vardiya planı', short: 'Plan', group: 'Günlük' },
-  handover: { label: 'Devir notları', short: 'Devir', group: 'Günlük' },
-  request: { label: 'Talep / Takip', short: 'Talep', group: 'Günlük' },
-  groups: { label: 'Gruplar', short: 'Gruplar', group: 'Günlük' },
+  mine: { label: 'Görev Merkezim', short: 'Görevler', group: 'Günlük' },
+  ops: { label: 'Operasyon Merkezi', short: 'Operasyon', group: 'Günlük' },
+  bilgi: { label: 'Duyuru Merkezi', short: 'Duyuru', group: 'Günlük' },
+  shift: { label: 'Vardiya Operasyonları', short: 'Vardiya', group: 'Günlük' },
+  plan: { label: 'Shift', short: 'Shift', group: 'Günlük' },
+  handover: { label: 'Vardiya Devir Kayıtları', short: 'Devir', group: 'Günlük' },
+  request: { label: 'Misafir Talep ve Takip', short: 'Talepler', group: 'Günlük' },
+  groups: { label: 'Grup Operasyonları', short: 'Gruplar', group: 'Günlük' },
   manage: { label: 'Görev ekle', group: 'Planlama', need: 'mgr' },
   un: { label: 'Atanmamış', group: 'Planlama', need: 'mgr' },
   report: { label: 'Personel raporu', group: 'Planlama', need: 'mgr' },
@@ -49,7 +49,7 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
       <Icon name={k} />
       <span>{short ? PAGES[k].short : PAGES[k].label}</span>
       {k === 'un' && unCount > 0 && <span className="count" aria-label={`${unCount} atanmamış görev`}>{unCount}</span>}
-      {k === 'bilgi' && annCount > 0 && <span className="count is-alert" role="img" aria-label={`${annCount} bilgilendirme onay bekliyor`}>!</span>}
+      {k === 'bilgi' && annCount > 0 && <span className="count is-alert" role="img" aria-label={`${annCount} duyuru onay bekliyor`}>!</span>}
     </a>
   );
   const sections = [...new Set(keys.map(k => PAGES[k].group))].map(g => (

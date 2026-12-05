@@ -28,11 +28,11 @@ export function HandoverBanner({ c, open: startOpen }) {
   const [since] = useState(() => new Date(Date.now() - 24 * 3600e3).toISOString());
   const [notes, , err] = useNotes(c, since, 3);
   const [open] = useState(startOpen);
-  if (err && !notes) return <div className="notice is-warn" role="alert">Devir notları yüklenemedi.</div>;
+  if (err && !notes) return <div className="notice is-warn" role="alert">Vardiya devir kayıtları yüklenemedi.</div>;
   if (!notes?.length) return null;
   return (
     <details className="aside-card" open={open}>
-      <summary><b>Devir notları ({notes.length})</b><span className="preview">{notes[0].body}</span></summary>
+      <summary><b>Vardiya devir kayıtları ({notes.length})</b><span className="preview">{notes[0].body}</span></summary>
       {notes.map(n => (
         <div key={n.id} className="hn"><div className="meta">{SHIFT[n.from_shift]} · {c.names[n.created_by] || '—'} · {fmtDT(n.created_at)}</div><div className="pre">{n.body}</div></div>
       ))}

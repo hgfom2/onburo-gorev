@@ -124,7 +124,7 @@ function AdminLeaves({ c, list, absences, reload }) {
             </Row>); })}
         </ul>
       )}
-      <p className="hint">Onay, yüklenen vardiya planını değiştirmez; Excel planına ayrıca işleyin.</p>
+      <p className="hint">Onay, yüklenen shift planını değiştirmez; Excel planına ayrıca işleyin.</p>
     </div>
   );
 }

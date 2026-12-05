@@ -6,11 +6,11 @@ import { GROUPS } from '../lib/util';
 import { Field, toast, errText } from './ui';
 
 export const MODULES = {
-  gorevlerim: { label: 'Görevlerim', page: 'mine' },
-  vardiya: { label: 'Vardiya', page: 'shift' },
-  vardiya_plani: { label: 'Vardiya planı', page: 'plan' },
-  bilgilendirmeler: { label: 'Bilgilendirmeler', page: 'bilgi', write: true },
-  gruplar: { label: 'Gruplar', page: 'groups', write: true },
+  gorevlerim: { label: 'Görev Merkezim', page: 'mine' },
+  vardiya: { label: 'Vardiya Operasyonları', page: 'shift' },
+  vardiya_plani: { label: 'Shift', page: 'plan' },
+  bilgilendirmeler: { label: 'Duyuru Merkezi', page: 'bilgi', write: true },
+  gruplar: { label: 'Grup Operasyonları', page: 'groups', write: true },
 };
 const ACTS = { view: 'Gör', add: 'Ekle', edit: 'Değiştir', delete: 'Sil' };
 const full = group => GROUPS[group]?.role === 'admin';
