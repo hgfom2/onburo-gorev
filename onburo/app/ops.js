@@ -9,6 +9,39 @@ import { Icon, Segmented, Loading, LoadError, Empty, DateInput } from './ui';
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
 
+const wx = c => c === 0 ? ['☀️', 'Açık'] : c <= 2 ? ['⛅', 'Parçalı bulutlu'] : c === 3 ? ['☁️', 'Kapalı'] : c <= 48 ? ['🌫️', 'Sisli']
+  : c <= 57 ? ['🌦️', 'Çise'] : c <= 67 ? ['🌧️', 'Yağmurlu'] : c <= 77 ? ['❄️', 'Karlı'] : c <= 82 ? ['🌧️', 'Sağanak'] : c <= 86 ? ['❄️', 'Kar sağanağı'] : ['⛈️', 'Gök gürültülü'];
+
+function useWeather() {
+  const [w, setW] = useState(null); // null: loading, false: failed
+  useEffect(() => {
+    let live = true;
+    const load = () => fetch('https://api.open-meteo.com/v1/forecast?latitude=35.2875&longitude=33.8917&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FNicosia&forecast_days=2')
+      .then(r => (r.ok ? r.json() : Promise.reject())).then(j => live && setW(j)).catch(() => live && setW(x => x || false));
+    load(); const t = setInterval(load, 30 * 60e3);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+  return w;
+}
+
+function Weather() {
+  const w = useWeather();
+  if (w === null) return <div className="ops-wx"><h2>Hava durumu</h2><span className="meta">Yükleniyor…</span></div>;
+  if (!w) return <div className="ops-wx"><h2>Hava durumu</h2><span className="meta">Alınamadı.</span></div>;
+  const d = w.daily; const [ic, txt] = wx(w.current.weather_code); const [ic2, txt2] = wx(d.weather_code[1]);
+  const r = n => Math.round(n);
+  return (
+    <div className="ops-wx">
+      <h2>Hava · Trikomo</h2>
+      <div className="ops-wx-now"><span className="ops-wx-ic" aria-hidden="true">{ic}</span><b className="ops-big">{r(w.current.temperature_2m)}°</b></div>
+      <span>{txt}</span>
+      <span className="meta">En yüksek {r(d.temperature_2m_max[0])}° · en düşük {r(d.temperature_2m_min[0])}°</span>
+      <span className="meta ops-wx-next">Yarın: {ic2} {txt2} · {r(d.temperature_2m_max[1])}° / {r(d.temperature_2m_min[1])}°</span>
+      <a className="ops-wx-src" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Veri: Open-Meteo (CC BY 4.0)</a>
+    </div>
+  );
+}
+
 export async function allReservations(ws, columns = '*') {
   const rows = [];
   for (let from = 0; ; from += PAGE) {
@@ -83,6 +116,10 @@ function Week({ d, ws, isAdmin, onDay }) {
     const events = d.events.filter(e => e.event_date === date);
     return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length, d.rules) };
   });
+  // Groups arriving this week (shown when a day has no group)
+  const weekArrivals = [...new Map(days.flatMap(x => x.s.groups)
+    .filter(g => g.arrival >= ws && g.arrival <= addDays(ws, 6)).map(g => [g.key, g])).values()]
+    .sort((a, b) => a.arrival.localeCompare(b.arrival));
   const total = f => days.reduce((n, x) => n + f(x.s), 0);
   const top = f => days.reduce((a, b) => (f(b.s) > f(a.s) ? b : a));
   const busy = top(s => s.score), full = top(s => s.occupancy);
@@ -105,6 +142,17 @@ function Week({ d, ws, isAdmin, onDay }) {
             {[['Giriş', s.arrivals.rooms], ['Çıkış', s.departures.rooms], ['Hareket', s.arrivals.rooms + s.departures.rooms], ['Dolu oda', s.occupied.rooms],
               ...s.segments.map(x => [x.name, x.rooms]), ['VIP', s.vip.rooms], ['Balayı', s.honeymoon.rooms]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
+          <div>
+            <span className="meta">Gruplar</span>
+            {s.groups.length
+              ? s.groups.map(g => <div key={g.key} className="ops-chip"><b>{g.name}</b> <span className="meta">{g.status} · {g.rooms} oda</span></div>)
+              : <div className="meta">
+                  Bu gün grup yok.{' '}
+                  {weekArrivals.length
+                    ? <>Bu hafta giriş: {weekArrivals.map(g => `${g.name} (${ddmm(g.arrival)})`).join(', ')}</>
+                    : 'Bu hafta giriş yapacak grup da yok.'}
+                </div>}
+          </div>
           <div><span className="meta">Nöbetçi müdür</span><div>{duty?.full_name || '—'}</div></div>
           {events.map(e => <div key={e.id} className="ops-chip"><b>{e.venue}</b> {e.start_time?.slice(0, 5)} {e.title}</div>)}
         </section>
@@ -146,9 +194,12 @@ function Board({ d, date, isAdmin }) {
         </section>
       )}
       <section className="card ops-duty">
-        <h2>Nöbetçi müdür</h2>
-        {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
-        {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
+        <div>
+          <h2>Nöbetçi müdür</h2>
+          {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
+          {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
+        </div>
+        <Weather />
       </section>
     </div>
     <div className="ops-grid">
@@ -164,12 +215,12 @@ function Board({ d, date, isAdmin }) {
               ? <Rows head={['Acente / Grup', 'Giriş – Çıkış', 'Oda', 'Kişi']} rows={s.groups.map(g => [<><b>{g.name}</b><div className="meta">{g.agency} · {g.status}</div></>, `${ddmm(g.arrival)} – ${ddmm(g.departure)}`, g.rooms, g.pax])} />
               : <p className="meta">Bu gün grup yok.</p>}
           </section>
+          <Fx />
         </div>
       )}
       {s && (
         <div>
-          <Guests title="VIP misafirler" g={s.vip} tags />
-          <Guests title="Balayı misafirleri" g={s.honeymoon} />
+          <GuestPanel vip={s.vip} honeymoon={s.honeymoon} />
         </div>
       )}
       <div>
@@ -212,14 +263,33 @@ function Rows({ head, rows }) {
   );
 }
 
-function Guests({ title, g, tags }) {
+function Fx() {
+  const [d, setD] = useState(null);
+  useEffect(() => { fetch('/api/kur').then(r => (r.ok ? r.json() : Promise.reject())).then(setD).catch(() => setD(false)); }, []);
+  const f = n => n.toLocaleString('tr-TR', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  return (
+    <section className="card">
+      <h2>Döviz kurları <span className="meta">TCMB{d?.date ? ` · ${d.date}` : ''}</span></h2>
+      {d === null ? <p className="meta">Yükleniyor…</p> : !d ? <p className="meta">Kurlar alınamadı.</p>
+        : <Rows head={['Para birimi', 'Alış', 'Satış']} rows={d.rates.map(r => [`${r.code}/TRY`, f(r.buy), f(r.sell)])} />}
+    </section>
+  );
+}
+
+function GuestPanel({ vip, honeymoon }) {
+  const [tab, setTab] = useState('vip');
+  const g = tab === 'vip' ? vip : honeymoon;
+  const title = tab === 'vip' ? 'VIP misafirler' : 'Balayı misafirleri';
   const fmt = s => <span className={`badge ${s === 'Giriş' ? 'is-ok' : s === 'Çıkış' ? 'is-late' : ''}`}>{s}</span>;
   return (
     <section className="card">
-      <h2>{title} <span className="meta">{g.rooms} oda · {g.pax} kişi</span></h2>
+      <h2>Özel misafirler</h2>
+      <Segmented label="Misafir türü" value={tab} onChange={setTab}
+        options={[['vip', `VIP (${vip.list.length})`], ['honey', `Balayı (${honeymoon.list.length})`]]} />
+      <p className="meta">{g.rooms} oda · {g.pax} kişi</p>
       {g.list.length
         ? <ul className="ops-list" tabIndex={0} aria-label={title}>{g.list.map(x => (
-          <li key={x.id}><b>{x.room || '—'}</b><span>{x.name}{tags && <small className="meta"> · {x.tag}</small>}</span>{fmt(x.status)}</li>
+          <li key={x.id}><b>{x.room || '—'}</b><span>{x.name}{tab === 'vip' && <small className="meta"> · {x.tag}</small>}</span>{fmt(x.status)}</li>
         ))}</ul>
         : <p className="meta">Bu gün kayıt yok.</p>}
     </section>

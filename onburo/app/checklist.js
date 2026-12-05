@@ -51,7 +51,7 @@ export function ItemsList({ t, c, fold }) {
             <input type="checkbox" checked={i.done} disabled={t.status === 'cancelled' || powerOf(c.me) < (t.level || 1)} title={powerOf(c.me) < (t.level || 1) ? 'Rol gücünüz bu görev derecesi için yetersiz' : undefined} onChange={() => tick(i)} />
             <span>{i.label}</span>
           </label>
-          {i.auto_assigned && i.assignee && <span className="badge" title="Vardiya planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu maddeye bir daha dokunmaz.">Plana göre</span>}
+          {i.auto_assigned && i.assignee && <span className="badge" title="Shift planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu maddeye bir daha dokunmaz.">Plana göre</span>}
           {c.isMgr
             ? <select className="assign" value={i.assignee || ''} onChange={e => reassign(i, e.target.value)} aria-label={`Sorumlu: ${i.label}`}>
                 <option value="">Atanmamış</option>

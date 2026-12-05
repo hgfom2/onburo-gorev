@@ -442,11 +442,11 @@ function AutoDialog({ staff, onClose, onDone }) {
   };
 
   return (
-    <Modal title="Otomatik görev atama" subtitle="Atanmamış tekrarlayan görevler ve checklist maddeleri, o günkü vardiya planındaki kişilere dengeli dağıtılır." onClose={onClose}>
+    <Modal title="Otomatik görev atama" subtitle="Atanmamış tekrarlayan görevler ve checklist maddeleri, o günkü shift planındaki kişilere dengeli dağıtılır." onClose={onClose}>
       <Msg>{err}</Msg>
       {!cfg && !err && <Loading rows={2} />}
       {cfg && (<>
-        <label className="toggle"><input type="checkbox" checked={cfg.enabled} onChange={e => set({ enabled: e.target.checked })} data-autofocus /><b>Vardiya planına göre otomatik ata</b></label>
+        <label className="toggle"><input type="checkbox" checked={cfg.enabled} onChange={e => set({ enabled: e.target.checked })} data-autofocus /><b>Shift planına göre otomatik ata</b></label>
         <div className="field">
           <span className="label">Hangi bölümlerin personeline atansın?</span>
           <div className="pills" role="group" aria-label="Bölümler">

@@ -198,7 +198,7 @@ function Task({ t, c, who, showCat, inShift, fold }) {
           {fresh && <span className="badge is-new">Yeni</span>}
           {lvl > 1 && <span className="badge" title={`Görev derecesi ${lvl} (1 basit, 5 en zor)`}>Derece {lvl}</span>}
           {cash && <span className="badge is-info">Kasa devri</span>}
-          {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Vardiya planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
+          {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Shift planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
           <span className="meta">
             {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `${inShift ? '' : `${SHIFT_NAME(t.shift)} · `}Son: ${due}`}
           </span>
@@ -532,8 +532,8 @@ function Mine({ c: base }) {
     </PageHead>
     {base.pendingAnn > 0 && (
       <div className="notice is-warn" role="alert">
-        <Icon name="alert" size={18} /><b>Bilgilendirmeleri kontrol ediniz</b><span>{base.pendingAnn} bilgilendirme onayınızı bekliyor.</span>
-        <a className="btn sm push" href="#bilgi">Bilgilendirmelere git</a>
+        <Icon name="alert" size={18} /><b>Duyuruları kontrol ediniz</b><span>{base.pendingAnn} duyuru onayınızı bekliyor.</span>
+        <a className="btn sm push" href="#bilgi">Duyuru Merkezi'ne git</a>
       </div>
     )}
     <div className="split">
@@ -579,7 +579,7 @@ function ShiftView({ c: base }) {
   const filtering = !!q || !!status;
   const fold = { key: date, force: !!q, closed: status === 'closed' }; // arama ve "Kapalı" filtresinde eşleşmeler gizli kalmasın
   return (<>
-    <PageHead page="shift" title="Vardiya / Günlük görevler">
+    <PageHead page="shift" title="Vardiya Operasyonları">
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
     </PageHead>
     {date === today && todayStr() !== today && <div className="notice">Gece vardiyası sürüyor: {fmtD(today)} tarihli C vardiyası görevleri bu günün altında listelenir.</div>}
@@ -1166,10 +1166,13 @@ function Users({ c }) {
   </>);
 }
 
-const GroupFields = ({ v, set, self }) => (<>
-  <Field label="Kullanıcı grubu"><select value={v.user_group} onChange={e => set({ ...v, user_group: e.target.value, power: GROUPS[e.target.value].power })}>{Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}</select></Field>
-  <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={GROUPS[v.user_group]?.role === 'admin' ? 5 : v.power} disabled={GROUPS[v.user_group]?.role === 'admin'} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
-</>);
+const GroupFields = ({ v, set, self }) => {
+  const fixed = ['admin', 'supervisor'].includes(GROUPS[v.user_group]?.role);
+  return (<>
+    <Field label="Kullanıcı grubu"><select value={v.user_group} onChange={e => set({ ...v, user_group: e.target.value, power: GROUPS[e.target.value].power })}>{Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}</select></Field>
+    <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={fixed ? 5 : v.power} disabled={fixed} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
+  </>);
+};
 
 function NewUser({ call, onDone, onCancel }) {
   const [f, setF] = useState({ full_name: '', username: '', pin: '', user_group: 'receptionist', power: 3, notify_email: '' });

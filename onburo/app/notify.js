@@ -18,7 +18,7 @@ function queueAuto(n) {
     autoQueue.clear();
     autoTimer = null;
     if (!titles.length) return;
-    sysNotify('Vardiya planına göre size görev atandı', titles.length === 1 ? titles[0] : `${titles.length} yeni görev`, 'auto-assign', 'mine');
+    sysNotify('Shift planına göre size görev atandı', titles.length === 1 ? titles[0] : `${titles.length} yeni görev`, 'auto-assign', 'mine');
   }, 2500);
 }
 
@@ -72,7 +72,7 @@ export function NotifyPrompt() {
   const ask = async () => { try { setPerm(await Notification.requestPermission()); } catch { setPerm('denied'); } };
   return (
     <div className="handover" role="region" aria-label="Bildirim izni" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'space-between' }}>
-      <span>Yeni görev ve bilgilendirme için tarayıcı bildirimi almak üzere izin verin. (Yalnızca uygulama bir sekmede açıkken çalışır.)</span>
+      <span>Yeni görev ve duyuru için tarayıcı bildirimi almak üzere izin verin. (Yalnızca uygulama bir sekmede açıkken çalışır.)</span>
       <span style={{ display: 'flex', gap: 8 }}>
         <button type="button" className="btn sm" onClick={ask}>Bildirimleri aç</button>
         <button type="button" className="btn ghost sm" onClick={() => { store.set('notify-dismissed', '1'); setHidden(true); }}>Şimdi değil</button>

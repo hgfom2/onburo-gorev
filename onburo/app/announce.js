@@ -55,8 +55,8 @@ export function useAnnouncements(uid, ver) {
     const p = pendingRef.current;
     if (!p.length) return;
     const urgent = p.some(a => a.priority === 'acil');
-    sysNotify(urgent ? 'Acil bilgilendirme onayınızı bekliyor' : 'Bilgilendirmeleri kontrol ediniz',
-      p.length === 1 ? p[0].title : `Onay bekleyen ${p.length} bilgilendirme var`, 'bilgilendirme', 'bilgi');
+    sysNotify(urgent ? 'Acil duyuru onayınızı bekliyor' : 'Duyuruları kontrol ediniz',
+      p.length === 1 ? p[0].title : `Onay bekleyen ${p.length} duyuru var`, 'bilgilendirme', 'bilgi');
   }, []);
 
   // Yeni (veya yeniden onaya açılan) bilgilendirme
@@ -84,7 +84,7 @@ export function useAnnouncements(uid, ver) {
   const confirm = async a => {
     const { error } = await supabase.from('announcement_reads').insert({ announcement_id: a.id, version: a.version });
     if (error && error.code !== '23505') { // 23505: başka sekmede zaten onaylanmış
-      toast(error.code === '42501' ? 'Bilgilendirme değiştirilmiş veya arşivlenmiş. Güncel halini okuyup tekrar onaylayın.' : 'Onaylanamadı: ' + errText(error), { error: true });
+      toast(error.code === '42501' ? 'Duyuru değiştirilmiş veya arşivlenmiş. Güncel halini okuyup tekrar onaylayın.' : 'Onaylanamadı: ' + errText(error), { error: true });
       reload();
       return false;
     }
@@ -219,7 +219,7 @@ async function saveFiles(id, items, removed = []) {
   if (removed.length) await bucket.remove(removed.map(f => f.path));
 }
 
-const CHANGED = 'Bu bilgilendirme siz düzenlerken değiştirildi. Pencereyi kapatıp tekrar "Düzenle" deyin.';
+const CHANGED = 'Bu duyuru siz düzenlerken değiştirildi. Pencereyi kapatıp tekrar "Düzenle" deyin.';
 
 function AnnouncementForm({ initial, onCancel, onSaved }) {
   const [title, setTitle] = useState(initial?.title || '');
@@ -265,10 +265,10 @@ function AnnouncementForm({ initial, onCancel, onSaved }) {
         if (error) throw error;
         if (!data?.length) throw new Error(CHANGED);
       }
-      clean(); toast(initial ? 'Bilgilendirme güncellendi.' : 'Bilgilendirme yayınlandı.'); onSaved();
+      clean(); toast(initial ? 'Duyuru güncellendi.' : 'Duyuru yayınlandı.'); onSaved();
     } catch (x) {
       if (created) { // yayınlandı ama ek yüklenemedi: formu açık bırakmak ikinci kopya oluşturur
-        clean(); toast('Bilgilendirme yayınlandı ancak ek yüklenemedi. "Düzenle" ile tekrar ekleyin. ' + errText(x), { error: true }); onSaved();
+        clean(); toast('Duyuru yayınlandı ancak ek yüklenemedi. "Düzenle" ile tekrar ekleyin. ' + errText(x), { error: true }); onSaved();
       } else if (filesSaved) { // ekler değişti ama metin kaydedilemedi: aynı formla tekrar denemek ekleri çoğaltır
         clean(); toast('Ekler değişti ancak metin kaydedilemedi. "Düzenle" ile kontrol edin. ' + errText(x), { error: true }); onSaved();
       } else { setMsg('Kaydedilemedi: ' + errText(x)); setBusy(false); }
@@ -333,16 +333,16 @@ export function AnnouncementsScreen({ c, ann, Head }) {
   const others = ann.list.filter(a => !needsMe(a, c.me.id));
 
   return (<>
-    <Head page="bilgi" sub={ann.loading ? undefined : ann.pending.length ? `${ann.pending.length} bilgilendirme onayınızı bekliyor` : 'Onay bekleyen bilgilendirmeniz yok'}>
-      {c.can('bilgilendirmeler', 'add') && <button type="button" className="btn" onClick={() => setEditing('new')}>Yeni bilgilendirme</button>}
+    <Head page="bilgi" sub={ann.loading ? undefined : ann.pending.length ? `${ann.pending.length} duyuru onayınızı bekliyor` : 'Onay bekleyen duyurunuz yok'}>
+      {c.can('bilgilendirmeler', 'add') && <button type="button" className="btn" onClick={() => setEditing('new')}>Yeni duyuru</button>}
     </Head>
     <div className="tabs"><Segmented label="Görünüm" value={tab} onChange={setTab} options={[['current', 'Güncel'], ['archive', 'Arşiv']]} /></div>
     {tab === 'current' && (<>
       {ann.loading && <Loading rows={3} />}
       {ann.error && <LoadError error={ann.error} onRetry={ann.reload} />}
-      {!ann.loading && !ann.error && !ann.list.length && <Empty title="Henüz bilgilendirme yok" />}
+      {!ann.loading && !ann.error && !ann.list.length && <Empty title="Henüz duyuru yok" />}
       {ann.pending.length > 0 && <section><h2>Onay bekleyenler <span className="count-quiet">{ann.pending.length}</span></h2>{ann.pending.map(card)}</section>}
-      {others.length > 0 && <section>{ann.pending.length > 0 && <h2>Diğer bilgilendirmeler</h2>}{others.map(card)}</section>}
+      {others.length > 0 && <section>{ann.pending.length > 0 && <h2>Diğer duyurular</h2>}{others.map(card)}</section>}
     </>)}
     {tab === 'archive' && (<>
       {archive.error && <LoadError error={archive.error} onRetry={() => setAttempt(attempt + 1)} />}
@@ -351,7 +351,7 @@ export function AnnouncementsScreen({ c, ann, Head }) {
       {(archive.list || []).map(card)}
     </>)}
     {editing && (
-      <Modal title={editing === 'new' ? 'Yeni bilgilendirme' : 'Bilgilendirmeyi düzenle'} onClose={() => setEditing(null)}>
+      <Modal title={editing === 'new' ? 'Yeni duyuru' : 'Duyuruyu düzenle'} onClose={() => setEditing(null)}>
         <AnnouncementForm initial={editing === 'new' ? null : editing} onCancel={() => setEditing(null)} onSaved={() => { setEditing(null); ann.reload(); }} />
       </Modal>
     )}
@@ -376,13 +376,13 @@ export function UrgentPopup({ c, ann }) {
   if (!a || shown !== key) return null;
   const close = () => setLater(s => new Set(s).add(key));
   return (<div className="urgent-popup">
-    <Modal key={key} title={a.title} subtitle={`Acil bilgilendirme · ${byline(a, c)}`} onClose={close}>
+    <Modal key={key} title={a.title} subtitle={`Acil duyuru · ${byline(a, c)}`} onClose={close}>
       <div className="pre">{a.body}</div>
       <Files files={filesOf(a)} ver={c.ver} />
       <div className="actions">
         <ConfirmButton a={a} onConfirm={ann.confirm} />
         <button type="button" className="btn ghost" onClick={close}>Daha sonra</button>
-        {queue.length > 1 && <span className="meta push">{queue.length - 1} acil bilgilendirme daha var</span>}
+        {queue.length > 1 && <span className="meta push">{queue.length - 1} acil duyuru daha var</span>}
       </div>
     </Modal>
   </div>);
