@@ -456,3 +456,17 @@ td.is-late{color:var(--late);font-weight:700}
 .ops-day dd{margin:0;font-weight:650}
 .ops-chip{background:var(--sap-soft);border-radius:var(--r-sm);padding:var(--s1) var(--s2)}
 @media (max-width:1199px){.ops-week{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+
+/* ---------- Eğitim ---------- */
+.tprogress{width:100%;height:8px;accent-color:var(--sap2);margin-bottom:var(--s1)}
+.titem{display:flex;gap:var(--s3);align-items:flex-start;justify-content:space-between;flex-wrap:wrap;padding:var(--s3) 0;border-top:1px solid var(--line)}
+.titem .tbody{flex:1 1 220px;min-width:0}
+.tact{display:flex;gap:var(--s2)}
+.tscroll{overflow-x:auto}
+.tcheck{display:inline-flex;gap:var(--s2);align-items:center}
+.tnote{width:100%;margin-top:var(--s2)}
+details.card>summary{cursor:pointer}
+details.card[open]>summary{margin-bottom:var(--s3)}
+.printframe{position:fixed;width:0;height:0;border:0;right:0;bottom:0}
+.thandbook{margin-bottom:var(--s3);font-size:var(--fs)}
+.thandbook summary{cursor:pointer;margin-bottom:var(--s2)}

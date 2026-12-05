@@ -10,6 +10,8 @@ import { AuditScreen } from './audit';
 import { PlanScreen } from './plan';
 import { SetupScreen } from './setup';
 import { OpsScreen } from './ops';
+import { TrainingScreen } from './training';
+import { useTrainingTodo } from './trainingtodo';
 import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
 import { SettingsScreen } from './settings';
@@ -371,6 +373,18 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_imports' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'duty_managers' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_events' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_programs' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_items' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_enrollments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_progress' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_settings' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_scenarios' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_questions' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_test_attempts' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_self_assessments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_scenario_results' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_assessments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_followups' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_vip_rules' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
@@ -380,6 +394,7 @@ function Main() {
   }, [session]);
 
   const ann = useAnnouncements(me?.active ? me.id : null, ver);
+  const todo = useTrainingTodo(me?.active ? me.id : null, ver);
   const account = useAccountPrefs(session === undefined ? undefined : session?.user.id || null);
   useAutoLogout(!!session, () => { signOut('local'); toast('İşlem yapılmadığı için oturum kapatıldı.'); });
 
@@ -410,7 +425,7 @@ function Main() {
     toast(`Sorumlu: ${names[uid]}`, prev ? { action: () => assign({ ...t, assignee: uid }, prev, patch) } : {});
   };
 
-  const c = { me: view, myProfile: view, preview: !!pv, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, can, permRows, reloadPerms, pendingAnn: pv || !can('bilgilendirmeler', 'view') ? 0 : ann.pending.length };
+  const c = { trainingTodo: pv ? '' : todo.text, me: view, myProfile: view, preview: !!pv, isAdmin, names, catList, people, isMgr, toggle, assign, ver, bump, reopen, edit: setEditing, reloadPeople: loadPeople, can, permRows, reloadPerms, pendingAnn: pv || !can('bilgilendirmeler', 'view') ? 0 : ann.pending.length };
 
   function signOut(scope) { window.history.replaceState(null, '', window.location.pathname + window.location.search); window.dispatchEvent(new HashChangeEvent('hashchange')); supabase.auth.signOut(scope === 'local' ? { scope } : undefined); }
 
@@ -434,12 +449,13 @@ function Main() {
 
   return (
     <>
-      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} can={can} userName={view.full_name || view.username} roleName={groupName(view)} unCount={unCount} annCount={c.pendingAnn} onSignOut={() => signOut()}>
+      <Shell page={page} isMgr={isMgr} isAdmin={isAdmin} can={can} userName={view.full_name || view.username} roleName={groupName(view)} unCount={unCount} annCount={c.pendingAnn} trainingCount={pv ? 0 : todo.count} onSignOut={() => signOut()}>
         {!ok && PAGES[hashPage] && <div className="notice is-warn" role="alert">"{PAGES[hashPage].label}" sayfasını görme yetkiniz yok.</div>}
         {pv && <div className="notice is-warn previewbar" role="status"><b>Önizleme: {groupName(view)}</b><span>{view.full_name || view.username} · salt okunur</span><button type="button" className="btn sm push" onClick={stopPreview}>Önizlemeden çık</button></div>}
         {!pv && <NotifyPrompt />}
         {page === 'mine' && <Mine key={view.id} c={c} />}
         {page === 'ops' && <OpsScreen c={c} Head={PageHead} />}
+        {page === 'training' && <TrainingScreen key={view.id} c={c} Head={PageHead} />}
         {page === 'bilgi' && <AnnouncementsScreen c={c} ann={ann} Head={PageHead} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'plan' && <PlanScreen c={c} Head={PageHead} />}
@@ -530,6 +546,9 @@ function Mine({ c: base }) {
         <Icon name="alert" size={18} /><b>Bilgilendirmeleri kontrol ediniz</b><span>{base.pendingAnn} bilgilendirme onayınızı bekliyor.</span>
         <a className="btn sm push" href="#bilgi">Bilgilendirmelere git</a>
       </div>
+    )}
+    {base.trainingTodo && (
+      <div className="notice" role="status"><b>Eğitim</b><span>{base.trainingTodo}</span><a className="btn sm push" href="#training">Eğitime git</a></div>
     )}
     <div className="split">
       <div className="split-main">
