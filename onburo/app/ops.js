@@ -83,6 +83,10 @@ function Week({ d, ws, isAdmin, onDay }) {
     const events = d.events.filter(e => e.event_date === date);
     return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length, d.rules) };
   });
+  // Groups arriving this week (shown when a day has no group)
+  const weekArrivals = [...new Map(days.flatMap(x => x.s.groups)
+    .filter(g => g.arrival >= ws && g.arrival <= addDays(ws, 6)).map(g => [g.key, g])).values()]
+    .sort((a, b) => a.arrival.localeCompare(b.arrival));
   const total = f => days.reduce((n, x) => n + f(x.s), 0);
   const top = f => days.reduce((a, b) => (f(b.s) > f(a.s) ? b : a));
   const busy = top(s => s.score), full = top(s => s.occupancy);
@@ -105,6 +109,17 @@ function Week({ d, ws, isAdmin, onDay }) {
             {[['Giriş', s.arrivals.rooms], ['Çıkış', s.departures.rooms], ['Hareket', s.arrivals.rooms + s.departures.rooms], ['Dolu oda', s.occupied.rooms],
               ...s.segments.map(x => [x.name, x.rooms]), ['VIP', s.vip.rooms], ['Balayı', s.honeymoon.rooms]].map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
           </dl>
+          <div>
+            <span className="meta">Gruplar</span>
+            {s.groups.length
+              ? s.groups.map(g => <div key={g.key} className="ops-chip"><b>{g.name}</b> <span className="meta">{g.status} · {g.rooms} oda</span></div>)
+              : <div className="meta">
+                  Bu gün grup yok.{' '}
+                  {weekArrivals.length
+                    ? <>Bu hafta giriş: {weekArrivals.map(g => `${g.name} (${ddmm(g.arrival)})`).join(', ')}</>
+                    : 'Bu hafta giriş yapacak grup da yok.'}
+                </div>}
+          </div>
           <div><span className="meta">Nöbetçi müdür</span><div>{duty?.full_name || '—'}</div></div>
           {events.map(e => <div key={e.id} className="ops-chip"><b>{e.venue}</b> {e.start_time?.slice(0, 5)} {e.title}</div>)}
         </section>
