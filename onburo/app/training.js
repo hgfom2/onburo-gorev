@@ -118,10 +118,18 @@ function Enrollment({ c, d, e, reload, self, collapsed }) {
   );
 }
 
+export const MARK = '[HOTEL MANAGEMENT TO CONFIRM]';
+
+function Handbook({ text }) {
+  if (!text) return null;
+  return <details className="thandbook"><summary><b>Pozisyon rehberi</b></summary><div className="pre">{text}</div></details>;
+}
+
 function Body({ c, e, x, reload, self }) {
   const [part, setPart] = useState(e.status === 'completed' ? 'eval' : 'items');
   return (<>
     {x.program && <div className="actions"><PrintButton c={c} program={x.program} e={e} /></div>}
+    <Handbook text={x.program?.handbook} />
     <p><Segmented label="Bölüm" value={part} options={[['items', 'Maddeler'], ['eval', 'Değerlendirme']]} onChange={setPart} /></p>
     {part === 'items' ? <Items c={c} e={e} x={x} reload={reload} self={self} /> : <Evaluation c={c} e={e} reload={reload} self={self} />}
   </>);
@@ -273,7 +281,9 @@ function Programs({ c, d, reload }) {
   const [edit, setEdit] = useState(null);
   const items = cur ? ordered(d.items.filter(i => i.program_id === cur.id)) : [];
   const [bank, reloadBank] = useBank(cur?.id, c.ver);
-  const pending = items.concat(bank.scenarios || [], bank.questions || []).filter(i => i.needs_confirm).length;
+  const waits = i => i.needs_confirm || JSON.stringify(i).includes(MARK);
+  const pending = items.concat(bank.scenarios || [], bank.questions || []).filter(waits).length + (cur?.handbook?.includes(MARK) ? 1 : 0);
+  const [book, setBook] = useState(false);
   const isDraft = cur?.status === 'draft';
 
   const publish = async () => {
@@ -304,8 +314,10 @@ function Programs({ c, d, reload }) {
         {isDraft
           ? <Field label="Süre (gün)"><input key={`${cur.id}-${cur.duration_days}`} type="number" min="1" max="120" className="auto" defaultValue={cur.duration_days} onBlur={duration} /></Field>
           : <p className="meta">Süre: {cur.duration_days} gün</p>}
-        {isDraft && pending > 0 && <div className="notice is-warn">{pending} kayıt [HOTEL MANAGEMENT TO CONFIRM] işaretli. Her birini otel kuralına göre düzenleyip işareti kaldırın.</div>}
+        {isDraft && pending > 0 && <div className="notice is-warn">{pending} kayıt onay bekliyor. Her birinde [HOTEL MANAGEMENT TO CONFIRM] yazan kısmı otel kuralıyla değiştirip işareti kaldırın.</div>}
+        <Handbook text={cur.handbook} />
         <div className="actions">
+          {isDraft && <button type="button" className="btn ghost sm" onClick={() => setBook(true)}>Rehberi düzenle</button>}
           <PrintButton c={c} program={cur} label="Boş formları yazdır" />
           {isDraft && part === 'items' && <button type="button" className="btn" onClick={() => setEdit({ stage: 4, day_no: 4, sort: items.length + 1 })}>Madde ekle</button>}
           {isDraft && <button type="button" className="btn ghost" onClick={publish} disabled={pending > 0}>Yayınla</button>}
@@ -335,8 +347,26 @@ function Programs({ c, d, reload }) {
         })}
       </div>
     )}
+    {book && <Modal title="Pozisyon rehberi" onClose={() => setBook(false)}><HandbookForm program={cur} reload={reload} onDone={() => setBook(false)} /></Modal>}
     {edit && <Modal title={edit.id ? 'Maddeyi düzenle' : 'Madde ekle'} onClose={() => setEdit(null)}><ItemForm item={edit} programId={cur.id} reload={reload} onDone={() => setEdit(null)} /></Modal>}
   </>);
+}
+
+function HandbookForm({ program, reload, onDone }) {
+  const [v, setV] = useState(program.handbook || ''); const [err, setErr] = useState('');
+  const submit = async e => {
+    e.preventDefault();
+    const { error } = await supabase.from('training_programs').update({ handbook: v.trim() || null }).eq('id', program.id);
+    if (error) { setErr(errText(error)); return; }
+    toast('Rehber kaydedildi.'); await reload(); onDone();
+  };
+  return (
+    <form onSubmit={submit}>
+      <Field label="Görev amacı, sorumluluklar, standartlar, koordinasyon"><textarea rows={18} value={v} onChange={e => setV(e.target.value)} /></Field>
+      <Msg>{err}</Msg>
+      <div className="actions"><button type="submit" className="btn">Kaydet</button></div>
+    </form>
+  );
 }
 
 function ItemForm({ item, programId, reload, onDone }) {

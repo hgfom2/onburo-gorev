@@ -31,7 +31,7 @@ function body(kind, x) {
       return table(['Aşama', 'Konu', 'Sorumlu', 'Onay'], items.filter(i => i.stage <= 3).map(i => [STAGE[i.stage], esc(i.topic), esc(i.trainer), approved(i)]))
         + signs([['Personel', who(e?.user_id)], ['Eğitmen', who(e?.mentor_id)]]);
     case 'plan':
-      return Object.keys(STAGE).map(n => {
+      return (x.program.handbook ? `<h2>Pozisyon rehberi</h2><p>${esc(x.program.handbook)}</p>` : '') + Object.keys(STAGE).map(n => {
         const rows = items.filter(i => i.stage === Number(n));
         return rows.length ? `<h2>${STAGE[n]}</h2>` + table(['Zaman', 'Konu', 'Hedef', 'Beklenen sonuç'], rows.map(i => [day(i), esc(i.topic), esc(i.objective), esc(i.outcome)])) : '';
       }).join('');

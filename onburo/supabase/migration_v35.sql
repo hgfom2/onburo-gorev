@@ -1,4 +1,4 @@
--- v32: Eğitim modülü Faz 3 (30. gün değerlendirmesi, bekleyen iş sayıları). v31'den sonra bir kez çalıştırın.
+-- v35: Eğitim modülü Faz 3 (30. gün değerlendirmesi, bekleyen iş sayıları). v34'ten sonra bir kez çalıştırın.
 begin;
 
 create table public.training_followups (
@@ -17,6 +17,8 @@ create table public.training_followups (
   ack_at timestamptz, ack_comment text
 );
 create index on public.training_followups (enrollment_id);
+grant select on public.training_followups to authenticated;
+grant all on public.training_followups to service_role;
 alter table public.training_followups enable row level security;
 create policy tf_read on public.training_followups for select to authenticated
   using (exists (select 1 from public.training_enrollments e where e.id = enrollment_id));

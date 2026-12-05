@@ -1,4 +1,4 @@
--- v30: Eğitim modülü Faz 1 (programlar, atama, ilerleme onayı). Supabase > SQL Editor'de bir kez çalıştırın.
+-- v33: Eğitim modülü Faz 1 (programlar, atama, ilerleme onayı). Supabase > SQL Editor'de bir kez çalıştırın.
 begin;
 
 create table public.training_programs (
@@ -51,6 +51,11 @@ create table public.training_progress (
   note text,
   primary key (enrollment_id, item_id)
 );
+
+grant select on public.training_programs, public.training_items, public.training_enrollments, public.training_progress to authenticated;
+grant update on public.training_programs to authenticated;
+grant insert, update, delete on public.training_items to authenticated;
+grant all on public.training_programs, public.training_items, public.training_enrollments, public.training_progress to service_role;
 
 -- Okuma: eğitim kayıtlarını yalnızca kişinin kendisi, eğitmeni ve yöneticiler görür
 alter table public.training_programs enable row level security;

@@ -10,7 +10,7 @@ export function useTrainingTodo(userId, ver) {
   useEffect(() => {
     if (!userId) { setT({}); return; }
     let live = true;
-    supabase.rpc('training_todo').then(({ data, error }) => { if (live && !error) setT(data || {}); }); // v32 çalıştırılmadıysa sessiz kalır
+    supabase.rpc('training_todo').then(({ data, error }) => { if (live && !error) setT(data || {}); }); // v35 çalıştırılmadıysa sessiz kalır
     return () => { live = false; };
   }, [userId, ver]);
   const lines = Object.keys(TEXT).filter(k => t[k] > 0).map(k => `${t[k]} ${TEXT[k]}`);

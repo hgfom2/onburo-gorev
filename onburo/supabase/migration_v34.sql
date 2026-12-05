@@ -1,4 +1,4 @@
--- v31: Eğitim modülü Faz 2 (test, senaryo, 100 puanlık değerlendirme, final onay). v30'dan sonra bir kez çalıştırın.
+-- v34: Eğitim modülü Faz 2 (test, senaryo, 100 puanlık değerlendirme, final onay). v33'ten sonra bir kez çalıştırın.
 begin;
 
 alter table public.training_enrollments drop constraint training_enrollments_status_check;
@@ -91,6 +91,12 @@ create table public.training_assessments (
   decided_at timestamptz,
   decision_note text
 );
+
+grant select, update on public.training_settings to authenticated;
+grant select, insert, update, delete on public.training_scenarios, public.training_questions to authenticated;
+grant select on public.training_test_attempts, public.training_self_assessments, public.training_scenario_results, public.training_assessments to authenticated;
+grant all on public.training_settings, public.training_scenarios, public.training_questions, public.training_test_attempts,
+  public.training_self_assessments, public.training_scenario_results, public.training_assessments to service_role;
 
 do $$
 declare t text;
