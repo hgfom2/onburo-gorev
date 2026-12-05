@@ -22,6 +22,11 @@ const SHIFTS = { A: 'A Vardiyası (08:00-16:00)', B: 'B Vardiyası (16:00-00:00)
 const SHIFT_NAME = k => SHIFTS[k].split(' (')[0];
 const SHIFT_SHORT = { A: 'A · 08–16', B: 'B · 16–24', C: 'C · 00–08' };
 const NIGHT_HINT = 'C vardiyası gecedir: ertesi gün 00:01–08:00.';
+// Yeni görevin varsayılan son tarihi: seçili vardiyanın bitişi (C: sıradaki 08:00)
+const autoDue = (shift, tomorrow) => {
+  const day = tomorrow ? addDays(todayStr(), 1) : shift === 'C' ? addDays(opDayStr(), 1) : todayStr();
+  return `${day}T${SHIFT_END[shift]}`;
+};
 const nameOf = p => p.full_name || p.username;
 const lower = s => String(s || '').toLocaleLowerCase('tr');
 const goto = k => { window.location.hash = k; };
@@ -830,13 +835,14 @@ function Manage({ c }) {
 /* ---------- Görev formu (yeni / düzenle / şablon düzenle) ---------- */
 function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
   const isTpl = mode === 'tpl-edit'; const isNew = mode === 'new'; const i = initial || {};
+  const startShift = i.shift || (isNew ? nowShift() : 'A');
   const [f, setF] = useState({
     title: i.title || '', description: i.description || '', category_id: i.category_id ?? (c.catList[0]?.id || ''),
-    shift: i.shift || 'A', assignee: i.assignee || '',
-    dmode: i.dmode || 'exact', due_local: i.due_at ? toLocalInput(i.due_at) : `${todayStr()}T18:00`, rel_n: i.rel_n || 2, rel_unit: i.rel_unit || 'saat',
+    shift: startShift, assignee: i.assignee || '',
+    dmode: i.dmode || 'exact', due_local: i.due_at ? toLocalInput(i.due_at) : autoDue(startShift), due_pick: isNew ? 'auto' : 'manual', rel_n: i.rel_n || 2, rel_unit: i.rel_unit || 'saat',
     repeat: isTpl ? i.recurrence : 'none', weekdays: i.weekdays || [1, 2, 3, 4, 5, 6, 7], due_time: (i.due_time || '').slice(0, 5),
     kind: i.kind || 'normal', level: i.level || 1,
-    shifts: [i.shift || 'A'], by: {} // yeni tekrarlayan görev: seçili vardiyalar ve her vardiyanın sorumlusu
+    shifts: [startShift], by: {} // yeni tekrarlayan görev: seçili vardiyalar ve her vardiyanın sorumlusu
   });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false); const saving = useRef(false); // çift tıklamada iki görev oluşmasın
@@ -858,8 +864,9 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
   });
   const changeShift = s => { // tekil vardiya seçimi (şablon düzenleme / tek seferlik): kişiler yeni vardiyaya taşınır
     setItems(its => its.map(it => ({ ...it, by: { ...it.by, [s]: it.by?.[f.shift] || '' } })));
-    set('shift', s);
+    setF(x => ({ ...x, shift: s, due_local: x.due_pick === 'manual' ? x.due_local : autoDue(s, x.due_pick === 'tomorrow') }));
   };
+  const pickTomorrow = () => setF(x => ({ ...x, due_pick: 'tomorrow', due_local: `${addDays(todayStr(), 1)}T${x.due_local.slice(11, 16) || SHIFT_END[x.shift]}` }));
 
   const save = async e => {
     e.preventDefault(); setMsg('');
@@ -959,7 +966,7 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
               <label key={k} className="pill" title={SHIFTS[k]}>
                 {multi
                   ? <input type="checkbox" checked={f.shifts.includes(k)} onChange={() => toggleShift(k)} />
-                  : <input type="radio" name={`shift-${mode}`} checked={f.shift === k} onChange={() => (isTpl ? changeShift(k) : set('shift', k))} />}
+                  : <input type="radio" name={`shift-${mode}`} checked={f.shift === k} onChange={() => changeShift(k)} />}
                 {SHIFT_SHORT[k]}
               </label>
             ))}
@@ -984,7 +991,10 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
             <label className="pill"><input type="radio" name={`dmode-${mode}`} checked={f.dmode === 'rel'} onChange={() => set('dmode', 'rel')} />Şimdiden itibaren süre</label>
           </div>
           {f.dmode === 'exact'
-            ? <input className="auto" type="datetime-local" value={f.due_local} onChange={e => set('due_local', e.target.value)} required aria-label="Son tarih ve saat" />
+            ? <div className="inline wrap">
+                <input className="auto" type="datetime-local" value={f.due_local} onChange={e => setF(x => ({ ...x, due_local: e.target.value, due_pick: 'manual' }))} required aria-label="Son tarih ve saat" />
+                <button type="button" className="btn ghost" onClick={pickTomorrow}>Yarın</button>
+              </div>
             : <div className="inline"><input className="num" type="number" min="1" value={f.rel_n} onChange={e => set('rel_n', e.target.value)} aria-label="Süre" />
                 <select className="auto" value={f.rel_unit} onChange={e => set('rel_unit', e.target.value)} aria-label="Süre birimi"><option value="saat">saat</option><option value="gün">gün</option></select><span className="meta">sonra</span></div>}
         </>)}
