@@ -9,6 +9,39 @@ import { Icon, Segmented, Loading, LoadError, Empty, DateInput } from './ui';
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
 
+const wx = c => c === 0 ? ['☀️', 'Açık'] : c <= 2 ? ['⛅', 'Parçalı bulutlu'] : c === 3 ? ['☁️', 'Kapalı'] : c <= 48 ? ['🌫️', 'Sisli']
+  : c <= 57 ? ['🌦️', 'Çise'] : c <= 67 ? ['🌧️', 'Yağmurlu'] : c <= 77 ? ['❄️', 'Karlı'] : c <= 82 ? ['🌧️', 'Sağanak'] : c <= 86 ? ['❄️', 'Kar sağanağı'] : ['⛈️', 'Gök gürültülü'];
+
+function useWeather() {
+  const [w, setW] = useState(null); // null: loading, false: failed
+  useEffect(() => {
+    let live = true;
+    const load = () => fetch('https://api.open-meteo.com/v1/forecast?latitude=35.2875&longitude=33.8917&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=Europe%2FNicosia&forecast_days=2')
+      .then(r => (r.ok ? r.json() : Promise.reject())).then(j => live && setW(j)).catch(() => live && setW(x => x || false));
+    load(); const t = setInterval(load, 30 * 60e3);
+    return () => { live = false; clearInterval(t); };
+  }, []);
+  return w;
+}
+
+function Weather() {
+  const w = useWeather();
+  if (w === null) return <div className="ops-wx"><h2>Hava durumu</h2><span className="meta">Yükleniyor…</span></div>;
+  if (!w) return <div className="ops-wx"><h2>Hava durumu</h2><span className="meta">Alınamadı.</span></div>;
+  const d = w.daily; const [ic, txt] = wx(w.current.weather_code); const [ic2, txt2] = wx(d.weather_code[1]);
+  const r = n => Math.round(n);
+  return (
+    <div className="ops-wx">
+      <h2>Hava · Trikomo</h2>
+      <div className="ops-wx-now"><span className="ops-wx-ic" aria-hidden="true">{ic}</span><b className="ops-big">{r(w.current.temperature_2m)}°</b></div>
+      <span>{txt}</span>
+      <span className="meta">En yüksek {r(d.temperature_2m_max[0])}° · en düşük {r(d.temperature_2m_min[0])}°</span>
+      <span className="meta ops-wx-next">Yarın: {ic2} {txt2} · {r(d.temperature_2m_max[1])}° / {r(d.temperature_2m_min[1])}°</span>
+      <a className="ops-wx-src" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Veri: Open-Meteo (CC BY 4.0)</a>
+    </div>
+  );
+}
+
 export async function allReservations(ws, columns = '*') {
   const rows = [];
   for (let from = 0; ; from += PAGE) {
@@ -161,9 +194,12 @@ function Board({ d, date, isAdmin }) {
         </section>
       )}
       <section className="card ops-duty">
-        <h2>Nöbetçi müdür</h2>
-        {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
-        {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
+        <div>
+          <h2>Nöbetçi müdür</h2>
+          {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
+          {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
+        </div>
+        <Weather />
       </section>
     </div>
     <div className="ops-grid">
