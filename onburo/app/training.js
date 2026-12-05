@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, addDays, fmtD, fmtDT } from '../lib/util';
 import { Modal, Field, Segmented, Msg, Loading, LoadError, Empty, toast, ask, errText } from './ui';
+import { Evaluation } from './trainingeval';
+import { useBank, Bank, RulesCard } from './trainingbank';
 
 export const POSITIONS = {
   buggy: 'Buggy Driver', bellboy: 'Bellboy', rezidans: 'Rezidans Resepsiyonisti', santral: 'Santral (Call Center)',
@@ -24,6 +26,7 @@ async function all(query) {
   }
 }
 
+const chunks = list => Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => list.slice(i * 100, i * 100 + 100));
 const ordered = items => [...items].sort((a, b) => a.stage - b.stage || a.day_no - b.day_no || a.sort - b.sort || a.topic.localeCompare(b.topic, 'tr'));
 
 function useTraining(ver) {
@@ -32,13 +35,13 @@ function useTraining(ver) {
     try {
       const [programs, enrollments] = await Promise.all([
         all(() => supabase.from('training_programs').select('*').order('position').order('version', { ascending: false })),
-        all(() => supabase.from('training_enrollments').select('*').eq('status', 'active').order('start_date').order('id')),
+        all(() => supabase.from('training_enrollments').select('*').in('status', ['active', 'completed']).order('start_date').order('id')),
       ]);
       const pids = [...new Set(enrollments.map(e => e.program_id).concat(programs.filter(p => p.status !== 'archived').map(p => p.id)))];
       const eids = enrollments.map(e => e.id);
       const [items, progress] = await Promise.all([
         pids.length ? all(() => supabase.from('training_items').select('*').in('program_id', pids).order('id')) : [],
-        eids.length ? all(() => supabase.from('training_progress').select('*').in('enrollment_id', eids).order('enrollment_id').order('item_id')) : [],
+        Promise.all(chunks(eids).map(ids => all(() => supabase.from('training_progress').select('*').in('enrollment_id', ids).order('enrollment_id').order('item_id')))).then(r => r.flat()),
       ]);
       setS({ loading: false, programs, enrollments, items, progress });
     } catch (error) { setS({ loading: false, error }); }
@@ -54,7 +57,7 @@ function detail(d, e) {
   const rows = ordered(d.items.filter(i => i.program_id === e.program_id)).map(i => {
     const p = d.progress.find(x => x.enrollment_id === e.id && x.item_id === i.id);
     const date = i.day_no ? addDays(e.start_date, i.day_no - 1) : addDays(e.start_date, -1);
-    return { ...i, p, date, done: !!p?.approved_at, waiting: !!p?.self_done_at && !p?.approved_at, late: !p?.approved_at && date < today };
+    return { ...i, p, date, done: !!p?.approved_at, waiting: !!p?.self_done_at && !p?.approved_at, late: e.status === 'active' && !p?.approved_at && date < today };
   });
   const done = rows.filter(r => r.done).length;
   return { program, rows, done, total: rows.length, pct: rows.length ? Math.round(done * 100 / rows.length) : 0, waiting: rows.filter(r => r.waiting).length, late: rows.filter(r => r.late).length };
@@ -72,7 +75,7 @@ export function TrainingScreen({ c, Head }) {
   const [d, reload] = useTraining(c.ver);
   const [tab, setTab] = useState(null);
   const mine = d.enrollments?.filter(e => e.user_id === c.me.id) || [];
-  const mentored = d.enrollments?.filter(e => e.mentor_id === c.me.id) || [];
+  const mentored = d.enrollments?.filter(e => e.mentor_id === c.me.id && e.status === 'active') || [];
   const tabs = [
     ['mine', 'Eğitimim'],
     mentored.length && ['mentor', `Eğittiklerim (${mentored.length})`],
@@ -90,7 +93,7 @@ export function TrainingScreen({ c, Head }) {
         : <Empty title="Size atanmış bir eğitim yok">Eğitim ataması yönetici veya süpervizör tarafından yapılır.</Empty>)}
       {view === 'mentor' && mentored.map(e => <Enrollment key={e.id} c={c} d={d} e={e} reload={reload} collapsed />)}
       {view === 'track' && <Tracking c={c} d={d} reload={reload} />}
-      {view === 'programs' && <Programs d={d} reload={reload} />}
+      {view === 'programs' && <><RulesCard c={c} /><Programs c={c} d={d} reload={reload} /></>}
     </>)}
   </>);
 }
@@ -103,9 +106,17 @@ function Enrollment({ c, d, e, reload, self, collapsed }) {
       <h2>{self ? x.program?.title : c.names[e.user_id]} {!self && <span className="badge">{x.program?.title}</span>}</h2>
       <Summary c={c} e={e} x={x} />
       {collapsed && <div className="actions"><button type="button" className="btn ghost sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Maddeleri gizle' : 'Maddeleri göster'}</button></div>}
-      {open && <Items c={c} e={e} x={x} reload={reload} self={self} />}
+      {open && <Body c={c} d={d} e={e} x={x} reload={reload} self={self} />}
     </div>
   );
+}
+
+function Body({ c, e, x, reload, self }) {
+  const [part, setPart] = useState('items');
+  return (<>
+    <p><Segmented label="Bölüm" value={part} options={[['items', 'Maddeler'], ['eval', 'Değerlendirme']]} onChange={setPart} /></p>
+    {part === 'items' ? <Items c={c} e={e} x={x} reload={reload} self={self} /> : <Evaluation c={c} e={e} reload={reload} self={self} />}
+  </>);
 }
 
 function Summary({ c, e, x }) {
@@ -116,14 +127,15 @@ function Summary({ c, e, x }) {
       {x.done} / {x.total} madde onaylı (%{x.pct}){' '}
       {x.waiting > 0 && <span className="badge is-info">{x.waiting} onay bekliyor</span>}{' '}
       {x.late > 0 && <span className="badge is-late">{x.late} geciken</span>}{' '}
-      {x.total > 0 && x.done === x.total && <span className="badge is-ok">Maddeler tamam · yeterlilik değerlendirmesi bekliyor</span>}
+      {e.status === 'completed' ? <span className="badge is-ok">Tamamlandı · bağımsız çalışabilir · {fmtDT(e.completed_at)}</span>
+        : x.total > 0 && x.done === x.total && <span className="badge is-ok">Maddeler tamam</span>}
     </p>
   </>);
 }
 
 function Items({ c, e, x, reload, self }) {
   const [busy, setBusy] = useState(null);
-  const canApprove = !self && e.user_id !== c.me.id && (c.isMgr || e.mentor_id === c.me.id);
+  const canApprove = e.status === 'active' && !self && e.user_id !== c.me.id && (c.isMgr || e.mentor_id === c.me.id);
   const act = async (id, fn, args) => { setBusy(id); await run(fn, { eid: e.id, iid: id, ...args }, reload); setBusy(null); };
   return Object.keys(STAGES).map(Number).map(stage => {
     const rows = x.rows.filter(r => r.stage === stage);
@@ -145,7 +157,7 @@ function Items({ c, e, x, reload, self }) {
               {r.p?.note && <div className="meta pre">Not: {r.p.note}</div>}
             </div>
             <div className="tact">
-              {self && r.stage > 1 && !r.done && <button type="button" className={`btn sm ${r.waiting ? 'ghost' : ''}`} disabled={busy === r.id} onClick={() => act(r.id, 'training_mark', { done: !r.waiting })}>{r.waiting ? 'Geri al' : 'Tamamladım'}</button>}
+              {self && e.status === 'active' && r.stage > 1 && !r.done && <button type="button" className={`btn sm ${r.waiting ? 'ghost' : ''}`} disabled={busy === r.id} onClick={() => act(r.id, 'training_mark', { done: !r.waiting })}>{r.waiting ? 'Geri al' : 'Tamamladım'}</button>}
               {canApprove && (r.done
                 ? <button type="button" className="btn ghost sm" disabled={busy === r.id} onClick={async () => { if (await ask({ title: 'Onay geri alınsın mı?', body: r.topic, confirm: 'Geri al', danger: true })) act(r.id, 'training_approve', { ok: false }); }}>Onayı geri al</button>
                 : <button type="button" className="btn sm" disabled={busy === r.id} onClick={() => act(r.id, 'training_approve', { ok: true })}>Onayla</button>)}
@@ -167,9 +179,12 @@ function Details({ item }) {
 function Tracking({ c, d, reload }) {
   const [openId, setOpenId] = useState(null);
   const [adding, setAdding] = useState(false);
-  const list = d.enrollments.map(e => ({ e, x: detail(d, e) }));
-  const cur = list.find(l => l.e.id === openId);
+  const [status, setStatus] = useState('active');
+  const everyone = d.enrollments.map(e => ({ e, x: detail(d, e) }));
+  const list = everyone.filter(l => l.e.status === status);
+  const cur = everyone.find(l => l.e.id === openId);
   return (<>
+    <p><Segmented label="Durum" value={status} options={[['active', 'Devam eden'], ['completed', 'Tamamlanan']]} onChange={setStatus} /></p>
     <div className="actions"><button type="button" className="btn" onClick={() => setAdding(true)}>Eğitim başlat</button></div>
     {list.length ? (
       <div className="tscroll"><table>
@@ -183,13 +198,13 @@ function Tracking({ c, d, reload }) {
           </tr>
         ))}</tbody>
       </table></div>
-    ) : <Empty title="Devam eden eğitim yok">“Eğitim başlat” ile bir personele program atayın.</Empty>}
+    ) : status === 'active' ? <Empty title="Devam eden eğitim yok">“Eğitim başlat” ile bir personele program atayın.</Empty> : <Empty title="Tamamlanan eğitim yok" />}
     {adding && <Modal title="Eğitim başlat" onClose={() => setAdding(false)}><EnrollForm c={c} d={d} reload={reload} onDone={() => setAdding(false)} /></Modal>}
     {cur && (
       <Modal title={c.names[cur.e.user_id]} subtitle={cur.x.program?.title} onClose={() => setOpenId(null)}>
         <Summary c={c} e={cur.e} x={cur.x} />
-        {cur.e.user_id !== c.me.id && <Manage c={c} e={cur.e} reload={reload} onClosed={() => setOpenId(null)} />}
-        <Items c={c} e={cur.e} x={cur.x} reload={reload} />
+        {cur.e.status === 'active' && cur.e.user_id !== c.me.id && <Manage c={c} e={cur.e} reload={reload} onClosed={() => setOpenId(null)} />}
+        <Body c={c} e={cur.e} x={cur.x} reload={reload} />
       </Modal>
     )}
   </>);
@@ -240,7 +255,8 @@ function EnrollForm({ c, d, reload, onDone }) {
 }
 
 /* ---------- Program editörü ---------- */
-function Programs({ d, reload }) {
+function Programs({ c, d, reload }) {
+  const [part, setPart] = useState('items');
   const [pos, setPos] = useState('resepsiyon');
   const versions = d.programs.filter(p => p.position === pos);
   const draft = versions.find(p => p.status === 'draft'); const live = versions.find(p => p.status === 'published');
@@ -248,7 +264,8 @@ function Programs({ d, reload }) {
   const cur = (which === 'draft' ? draft : live) || draft || live;
   const [edit, setEdit] = useState(null);
   const items = cur ? ordered(d.items.filter(i => i.program_id === cur.id)) : [];
-  const pending = items.filter(i => i.needs_confirm).length;
+  const [bank, reloadBank] = useBank(cur?.id, c.ver);
+  const pending = items.concat(bank.scenarios || [], bank.questions || []).filter(i => i.needs_confirm).length;
   const isDraft = cur?.status === 'draft';
 
   const publish = async () => {
@@ -279,13 +296,15 @@ function Programs({ d, reload }) {
         {isDraft
           ? <Field label="Süre (gün)"><input key={`${cur.id}-${cur.duration_days}`} type="number" min="1" max="120" className="auto" defaultValue={cur.duration_days} onBlur={duration} /></Field>
           : <p className="meta">Süre: {cur.duration_days} gün</p>}
-        {isDraft && pending > 0 && <div className="notice is-warn">{pending} madde [HOTEL MANAGEMENT TO CONFIRM] işaretli. Her birini otel kuralına göre düzenleyip işareti kaldırın.</div>}
+        {isDraft && pending > 0 && <div className="notice is-warn">{pending} kayıt [HOTEL MANAGEMENT TO CONFIRM] işaretli. Her birini otel kuralına göre düzenleyip işareti kaldırın.</div>}
         <div className="actions">
-          {isDraft && <button type="button" className="btn" onClick={() => setEdit({ stage: 4, day_no: 4, sort: items.length + 1 })}>Madde ekle</button>}
+          {isDraft && part === 'items' && <button type="button" className="btn" onClick={() => setEdit({ stage: 4, day_no: 4, sort: items.length + 1 })}>Madde ekle</button>}
           {isDraft && <button type="button" className="btn ghost" onClick={publish} disabled={pending > 0}>Yayınla</button>}
           {!isDraft && !draft && <button type="button" className="btn" onClick={newVersion}>Değiştirmek için yeni sürüm</button>}
         </div>
-        {Object.keys(STAGES).map(Number).map(stage => {
+        <p><Segmented label="İçerik" value={part} options={[['items', `Maddeler (${items.length})`], ['scenarios', `Senaryolar (${bank.scenarios?.length ?? '…'})`], ['questions', `Test soruları (${bank.questions?.length ?? '…'})`]]} onChange={setPart} /></p>
+        {part !== 'items' && <Bank kind={part} bank={bank} reload={reloadBank} programId={cur.id} isDraft={isDraft} />}
+        {part === 'items' && Object.keys(STAGES).map(Number).map(stage => {
           const rows = items.filter(i => i.stage === stage);
           if (!rows.length) return null;
           return (

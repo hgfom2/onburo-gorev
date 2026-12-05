@@ -376,6 +376,13 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_items' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_enrollments' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_progress' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_settings' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_scenarios' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_questions' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_test_attempts' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_self_assessments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_scenario_results' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_assessments' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);
