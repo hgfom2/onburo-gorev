@@ -1166,10 +1166,13 @@ function Users({ c }) {
   </>);
 }
 
-const GroupFields = ({ v, set, self }) => (<>
-  <Field label="Kullanıcı grubu"><select value={v.user_group} onChange={e => set({ ...v, user_group: e.target.value, power: GROUPS[e.target.value].power })}>{Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}</select></Field>
-  <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={GROUPS[v.user_group]?.role === 'admin' ? 5 : v.power} disabled={GROUPS[v.user_group]?.role === 'admin'} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
-</>);
+const GroupFields = ({ v, set, self }) => {
+  const fixed = ['admin', 'supervisor'].includes(GROUPS[v.user_group]?.role);
+  return (<>
+    <Field label="Kullanıcı grubu"><select value={v.user_group} onChange={e => set({ ...v, user_group: e.target.value, power: GROUPS[e.target.value].power })}>{Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}</select></Field>
+    <Field label="Rol gücü" hint="Gruptan bağımsız değiştirilebilir. Görev derecesi bu değerden yüksekse kişiye atanamaz."><select value={fixed ? 5 : v.power} disabled={fixed} onChange={e => set({ ...v, power: Number(e.target.value) })}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></Field>
+  </>);
+};
 
 function NewUser({ call, onDone, onCancel }) {
   const [f, setF] = useState({ full_name: '', username: '', pin: '', user_group: 'receptionist', power: 3, notify_email: '' });

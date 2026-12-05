@@ -63,5 +63,5 @@ export const GROUPS = {
   trainee: { label: 'Trainee', role: 'receptionist', power: 1 }
 };
 export const LEVELS = { 1: '1 · Basit', 2: '2 · Kolay', 3: '3 · Orta', 4: '4 · Zor', 5: '5 · En zor' };
-export const powerOf = p => (!p ? 0 : p.role === 'admin' ? 5 : p.power ?? 3);
+export const powerOf = p => (!p ? 0 : p.role === 'admin' || p.role === 'supervisor' ? 5 : p.power ?? 3);
 export const canTake = (p, level) => powerOf(p) >= (level || 1);

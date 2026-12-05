@@ -10,10 +10,10 @@ const userOk = u => /^[a-z0-9._-]{3,30}$/.test(u);
 const pinOk = p => /^\d{4,6}$/.test(p);
 const bad = (m, s = 400) => Response.json({ error: m }, { status: s });
 
-// Grup, izin rolünü ve varsayılan rol gücünü belirler; gücü yönetici ayrıca değiştirebilir (yönetici her zaman 5)
+// Grup, izin rolünü ve varsayılan rol gücünü belirler; gücü yönetici ayrıca değiştirebilir (Yönetici, Manager ve Süpervizör her zaman 5)
 const grp = b => {
   const g = GROUPS[b.group] || GROUPS.receptionist;
-  const power = g.role === 'admin' ? 5 : powerOk(Number(b.power)) ? Number(b.power) : g.power;
+  const power = ['admin', 'supervisor'].includes(g.role) ? 5 : powerOk(Number(b.power)) ? Number(b.power) : g.power;
   return { user_group: GROUPS[b.group] ? b.group : 'receptionist', role: g.role, power };
 };
 
