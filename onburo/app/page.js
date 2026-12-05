@@ -10,6 +10,7 @@ import { AuditScreen } from './audit';
 import { PlanScreen } from './plan';
 import { SetupScreen } from './setup';
 import { OpsScreen } from './ops';
+import { TrainingScreen } from './training';
 import { useAnnouncements, AnnouncementsScreen, UrgentPopup } from './announce';
 import { NotifyPrompt, notifyAssigned } from './notify';
 import { SettingsScreen } from './settings';
@@ -371,6 +372,10 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_imports' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'duty_managers' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_events' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_programs' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_items' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_enrollments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'training_progress' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);
@@ -439,6 +444,7 @@ function Main() {
         {!pv && <NotifyPrompt />}
         {page === 'mine' && <Mine key={view.id} c={c} />}
         {page === 'ops' && <OpsScreen c={c} Head={PageHead} />}
+        {page === 'training' && <TrainingScreen key={view.id} c={c} Head={PageHead} />}
         {page === 'bilgi' && <AnnouncementsScreen c={c} ann={ann} Head={PageHead} />}
         {page === 'shift' && <ShiftView c={c} />}
         {page === 'plan' && <PlanScreen c={c} Head={PageHead} />}
