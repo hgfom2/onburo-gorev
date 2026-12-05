@@ -5,7 +5,6 @@ import { cloneElement, createContext, useCallback, useContext, useEffect, useId,
 
 /* ---------- Simgeler (24x24, çizgi) ---------- */
 const ICONS = {
-  training: 'M2 9l10-5 10 5-10 5z M6 11.5V16c3 3 9 3 12 0v-4.5 M22 9v5',
   mine: 'M9 11l3 3 8-8 M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
   shift: 'M12 7v5l3 2 M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   plan: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2',
