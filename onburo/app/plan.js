@@ -88,11 +88,14 @@ export function PlanScreen({ c, Head }) {
     <Head page="plan" sub="Haftalık çalışma planı">
       {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('auto')}>Otomatik atama</button>}
       {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('staff')}>Personel</button>}
-      {c.isMgr && <button type="button" className="btn" onClick={() => setDlg('import')}>Excel yükle</button>}
+      {c.isMgr && <button type="button" className="btn ghost" onClick={() => setDlg('import')}>Excel yükle</button>}
+      {tab === 'leave'
+        ? <button type="button" className="btn ghost" onClick={() => setTab('today')}>‹ Plana dön</button>
+        : <button type="button" className="btn" onClick={() => setTab('leave')}>{c.isAdmin ? `İzin talepleri${waiting ? ` (${waiting})` : ''}` : '+ İzin talebi'}</button>}
     </Head>
 
     <div className="toolbar">
-      <Segmented label="Görünüm" value={tab} onChange={setTab} options={[['today', 'Gün'], ['mine', 'Planım'], ['week', 'Hafta'], ['leave', c.isAdmin ? `İzin talepleri${waiting ? ` (${waiting})` : ''}` : 'İzin talebi']]} />
+      <Segmented label="Görünüm" value={tab} onChange={setTab} options={[['today', 'Gün'], ['mine', 'Planım'], ['week', 'Hafta']]} />
       {tab !== 'leave' && <div className="plannav">
         <button type="button" className="btn ghost sm" aria-label="Önceki" onClick={() => setDate(addDays(date, -step))}>‹</button>
         <button type="button" className="btn ghost sm" onClick={() => setDate(today)} disabled={tab === 'today' ? date === today : ws === monday(today)}>Bugün</button>
