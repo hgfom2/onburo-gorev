@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { fmtD, fmtDT, timeOf, dateOf, opDayStr, addDays } from '../lib/util';
-import { Loading, LoadError, Empty, Field, Segmented, SearchBox, errText } from './ui';
+import { Loading, LoadError, Empty, Field, Segmented, SearchBox, errText, DateInput } from './ui';
 
 const TABLES = { tasks: 'Görev', templates: 'Şablon', profiles: 'Kullanıcı', beo_groups: 'Grup', group_rules: 'Grup kuralı', task_items: 'Alt madde', cash_handovers: 'Kasa devri', announcements: 'Bilgilendirme', announcement_files: 'Bilgilendirme eki', assign_settings: 'Otomatik atama ayarı' };
 const ACTIONS = { INSERT: 'Eklendi', UPDATE: 'Değiştirildi', DELETE: 'Silindi' };
@@ -55,8 +55,8 @@ function DoneReport({ c }) {
 
   return (<>
     <div className="grid">
-      <Field label="Başlangıç"><input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></Field>
-      <Field label="Bitiş"><input type="date" value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></Field>
+      <Field label="Başlangıç"><DateInput value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} /></Field>
+      <Field label="Bitiş"><DateInput value={to} min={from} onChange={e => e.target.value && setTo(e.target.value)} /></Field>
       <Field label="Kullanıcı"><select value={user} onChange={e => setUser(e.target.value)}>
         <option value="">Tümü</option>
         {c.people.map(p => <option key={p.id} value={p.id}>{p.full_name || p.username}</option>)}
