@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, addDays, monday, fmtD } from '../lib/util';
 import { dayStats, CAPACITY } from '../lib/hotelstats';
-import { Icon, Segmented, Loading, LoadError, Empty } from './ui';
+import { Icon, Segmented, Loading, LoadError, Empty, DateInput } from './ui';
 
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
@@ -61,7 +61,7 @@ export function OpsScreen({ c, Head }) {
         <Segmented label="Görünüm" value={view} options={[['day', 'Gün'], ['week', 'Hafta']]} onChange={setView} />
         <div className="datenav">
           <button type="button" className="btn ghost icon" aria-label={week ? 'Önceki hafta' : 'Önceki gün'} onClick={() => setDate(addDays(date, -step))}><Icon name="left" /></button>
-          <input type="date" aria-label="Tarih" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
+          <DateInput aria-label="Tarih" value={date} onChange={e => e.target.value && setDate(e.target.value)} />
           <button type="button" className="btn ghost icon" aria-label={week ? 'Sonraki hafta' : 'Sonraki gün'} onClick={() => setDate(addDays(date, step))}><Icon name="right" /></button>
         </div>
         {!current && <button type="button" className="btn ghost" onClick={() => setDate(todayStr())}>{week ? 'Bu hafta' : 'Bugün'}</button>}

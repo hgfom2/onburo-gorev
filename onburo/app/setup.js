@@ -8,7 +8,7 @@ import { parseReservations, parseDuty } from '../lib/hotelimport';
 import { vipMatch, isHoneymoonValue } from '../lib/hotelstats';
 import { normName } from '../lib/shiftplan';
 import { allReservations } from './ops';
-import { Field, Msg, Loading, LoadError, Empty, toast, ask, errText } from './ui';
+import { Field, Msg, Loading, LoadError, Empty, toast, ask, errText, DateInput, TimeInput } from './ui';
 
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const KINDS = ['Konser', 'Party', 'Diğer'];
@@ -37,7 +37,7 @@ export function SetupScreen({ c, Head }) {
   return (<>
     <Head page="setup" sub="Haftalık listeler ve etkinlikler · yalnızca Admin ve Manager" />
     <Field label="Hafta" hint={`${fmtD(ws)} – ${fmtD(addDays(ws, 6))}`}>
-      <input type="date" className="auto" value={ws} onChange={e => e.target.value && setWs(monday(e.target.value))} />
+      <DateInput className="auto" value={ws} onChange={e => e.target.value && setWs(monday(e.target.value))} />
     </Field>
     {d.loading ? <Loading rows={3} /> : d.error ? <LoadError error={d.error} onRetry={reload} /> : (<>
       <ReservationCard imp={d.imp} onDone={w => { setWs(w); reload(); }} />
@@ -224,8 +224,8 @@ function EventsCard({ ws, events, onDone }) {
       <form onSubmit={submit}>
         <Field label="Lokasyon"><select value={v.venue} onChange={set('venue')}>{VENUES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Tür"><select value={v.kind} onChange={set('kind')}>{KINDS.map(x => <option key={x}>{x}</option>)}</select></Field>
-        <Field label="Tarih"><input type="date" required value={v.event_date} onChange={set('event_date')} /></Field>
-        <Field label="Saat" optional><input type="time" value={v.start_time} onChange={set('start_time')} /></Field>
+        <Field label="Tarih"><DateInput required value={v.event_date} onChange={set('event_date')} /></Field>
+        <Field label="Saat" optional><TimeInput value={v.start_time} onChange={set('start_time')} /></Field>
         <Field label="Sanatçı / etkinlik adı"><input value={v.title} onChange={set('title')} /></Field>
         <Msg>{err}</Msg>
         <div className="actions">

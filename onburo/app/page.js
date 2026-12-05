@@ -16,7 +16,7 @@ import { SettingsScreen } from './settings';
 import { useAccountPrefs, useAutoLogout } from '../lib/prefs';
 import { TASK_SELECT, itemsOf, cashOf, ItemsList, ItemsEditor, CashInfo, CashForm } from './checklist';
 import { Shell, PAGES, allowed, useHashPage } from './shell';
-import { Icon, Modal, Menu, Field, Segmented, SearchBox, Msg, Loading, LoadError, Empty, Toasts, AskHost, toast, ask, errText, useModalClean } from './ui';
+import { Icon, Modal, Menu, Field, Segmented, SearchBox, Msg, Loading, LoadError, Empty, Toasts, AskHost, toast, ask, errText, useModalClean, DateInput, TimeInput } from './ui';
 
 const SHIFTS = { A: 'A Vardiyası (08:00-16:00)', B: 'B Vardiyası (16:00-00:00)', C: 'C Vardiyası (gece: ertesi gün 00:01-08:00)' };
 const SHIFT_NAME = k => SHIFTS[k].split(' (')[0];
@@ -586,7 +586,7 @@ function ShiftView({ c: base }) {
     <div className="toolbar">
       <div className="datenav">
         <button type="button" className="btn ghost icon" aria-label="Önceki gün" onClick={() => setDate(addDays(date, -1))}><Icon name="left" /></button>
-        <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Tarih" />
+        <DateInput value={date} onChange={e => e.target.value && setDate(e.target.value)} aria-label="Tarih" />
         <button type="button" className="btn ghost icon" aria-label="Sonraki gün" onClick={() => setDate(addDays(date, 1))}><Icon name="right" /></button>
         {date !== today && <button type="button" className="btn ghost" onClick={() => setDate(today)}>Bugün</button>}
       </div>
@@ -640,7 +640,7 @@ function Requests({ c: base }) {
     <form className="card" onSubmit={send}>
       <Field label="Başlık" required><input value={title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder="örn. 412 numaralı odaya bebek yatağı" /></Field>
       <Field label="Açıklama" optional><textarea value={desc} onChange={e => setDesc(e.target.value)} /></Field>
-      <Field label="Takip bitiş tarihi" optional hint="Bu güne kadar (boşsa yalnızca bugün) her vardiyada görünür; tamamlanınca kapanır."><input className="auto" type="date" min={opDayStr()} value={until} onChange={e => setUntil(e.target.value)} /></Field>
+      <Field label="Takip bitiş tarihi" optional hint="Bu güne kadar (boşsa yalnızca bugün) her vardiyada görünür; tamamlanınca kapanır."><DateInput className="auto" min={opDayStr()} value={until} onChange={e => setUntil(e.target.value)} /></Field>
       <Msg>{msg}</Msg>
       <div className="actions"><button className="btn" disabled={busy}>{busy ? 'Gönderiliyor…' : 'Talebi gönder'}</button></div>
     </form>
@@ -866,6 +866,7 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
     setItems(its => its.map(it => ({ ...it, by: { ...it.by, [s]: it.by?.[f.shift] || '' } })));
     setF(x => ({ ...x, shift: s, due_local: x.due_pick === 'manual' ? x.due_local : autoDue(s, x.due_pick === 'tomorrow') }));
   };
+  const setDue = (d, t) => setF(x => ({ ...x, due_local: `${d}T${t}`, due_pick: 'manual' }));
   const pickTomorrow = () => setF(x => ({ ...x, due_pick: 'tomorrow', due_local: `${addDays(todayStr(), 1)}T${x.due_local.slice(11, 16) || SHIFT_END[x.shift]}` }));
 
   const save = async e => {
@@ -916,7 +917,7 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
       if (!error && done.length) await supabase.rpc('apply_plan_assignments', { p_from: today, p_to: today });
     } else {
       let due_at;
-      if (f.dmode === 'exact') { if (!f.due_local) { setMsg('Tarih ve saat girin.'); return; } due_at = zonedIso(f.due_local.slice(0, 10), f.due_local.slice(11, 16)); }
+      if (f.dmode === 'exact') { if (f.due_local.length < 16) { setMsg('Tarih ve saat girin.'); return; } due_at = zonedIso(f.due_local.slice(0, 10), f.due_local.slice(11, 16)); }
       else { const n = Number(f.rel_n); if (!(n > 0)) { setMsg('Süre 0\'dan büyük olmalı.'); return; } due_at = new Date(Date.now() + n * (f.rel_unit === 'saat' ? 3600e3 : 86400e3)).toISOString(); }
       if (f.shift === 'C' && timeOf(due_at) > NIGHT_END) { setMsg(NIGHT_MSG); return; }
       const row = { ...base, due_at, due_date: shiftDateOf(f.shift, due_at) };
@@ -984,7 +985,7 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
       <fieldset>
         <legend>Son tarih</legend>
         {recurring ? (
-          <Field label="Son saat" optional hint={`Boş bırakılırsa vardiya sonu${shiftList.length === 1 ? `: ${SHIFT_END[shiftList[0]]}` : '; her vardiya kendi bitişinde'}.`}><input className="auto" type="time" value={f.due_time} onChange={e => set('due_time', e.target.value)} /></Field>
+          <Field label="Son saat" optional hint={`Boş bırakılırsa vardiya sonu${shiftList.length === 1 ? `: ${SHIFT_END[shiftList[0]]}` : '; her vardiya kendi bitişinde'}.`}><TimeInput value={f.due_time} onChange={e => set('due_time', e.target.value)} /></Field>
         ) : (<>
           <div className="pills" role="group" aria-label="Son tarih türü">
             <label className="pill"><input type="radio" name={`dmode-${mode}`} checked={f.dmode === 'exact'} onChange={() => set('dmode', 'exact')} />Tarih ve saat</label>
@@ -992,7 +993,8 @@ function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
           </div>
           {f.dmode === 'exact'
             ? <div className="inline wrap">
-                <input className="auto" type="datetime-local" value={f.due_local} onChange={e => setF(x => ({ ...x, due_local: e.target.value, due_pick: 'manual' }))} required aria-label="Son tarih ve saat" />
+                <DateInput value={f.due_local.slice(0, 10)} onChange={e => setDue(e.target.value, f.due_local.slice(11, 16))} required aria-label="Son tarih" />
+                <TimeInput value={f.due_local.slice(11, 16)} onChange={e => setDue(f.due_local.slice(0, 10), e.target.value)} required aria-label="Son saat" />
                 <button type="button" className="btn ghost" onClick={pickTomorrow}>Yarın</button>
               </div>
             : <div className="inline"><input className="num" type="number" min="1" value={f.rel_n} onChange={e => set('rel_n', e.target.value)} aria-label="Süre" />

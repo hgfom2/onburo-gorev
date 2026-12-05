@@ -205,6 +205,33 @@ export function Field({ label, hint, required, optional, wide, children }) {
   );
 }
 
+/* Tarih ve saat: tarayıcı dilinden bağımsız gg/aa/yyyy ve 24 saat */
+const dmy = v => (v ? v.split('-').reverse().join('/') : 'gg/aa/yyyy');
+export function DateInput({ className = '', value, ...rest }) {
+  const open = e => { try { e.currentTarget.showPicker(); } catch {} };
+  return (
+    <span className={`datein ${className}`}>
+      <span className={value ? undefined : 'is-empty'} aria-hidden="true">{dmy(value)}</span>
+      <Icon name="down" size={16} />
+      <input {...rest} type="date" lang="en-GB" value={value} onClick={open} />
+    </span>
+  );
+}
+const two = n => String(n).padStart(2, '0');
+const HOURS = Array.from({ length: 24 }, (_, n) => two(n));
+const MINUTES = Array.from({ length: 60 }, (_, n) => two(n));
+export function TimeInput({ value, onChange, required, id, ...rest }) {
+  const [h = '', m = ''] = (value || '').split(':');
+  const emit = (hh, mm) => onChange({ target: { value: hh ? `${hh}:${mm || '00'}` : '' } });
+  return (
+    <span className="timein">
+      <select id={id} aria-label="Saat" aria-describedby={rest['aria-describedby']} required={required} value={h} onChange={e => emit(e.target.value, m)}><option value="">--</option>{HOURS.map(x => <option key={x}>{x}</option>)}</select>
+      <b aria-hidden="true">:</b>
+      <select aria-label="Dakika" value={m.slice(0, 2)} disabled={!h} onChange={e => emit(h, e.target.value)}>{!h && <option value="">--</option>}{MINUTES.map(x => <option key={x}>{x}</option>)}</select>
+    </span>
+  );
+}
+
 /* Az sayıda seçenek için yan yana düğmeler */
 export function Segmented({ label, value, options, onChange }) {
   return (

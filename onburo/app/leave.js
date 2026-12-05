@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { todayStr, addDays, fmtD } from '../lib/util';
-import { Field, Segmented, Msg, Loading, LoadError, Empty, toast, ask, errText } from './ui';
+import { Field, Segmented, Msg, Loading, LoadError, Empty, toast, ask, errText, DateInput } from './ui';
 
 const STATUS = { pending: ['Bekliyor', 'is-new'], approved: ['Onaylandı', 'is-ok'], rejected: ['Reddedildi', 'is-late'], cancelled: ['Geri çekildi', ''] };
 export const covers = (r, date) => r.date_from <= date && r.date_to >= date;
@@ -56,8 +56,8 @@ function NewLeave({ absences, reload }) {
       <h2>Yeni off / izin talebi</h2>
       <div className="grid">
         <Field label="Tür"><select value={f.code} onChange={e => setF({ ...f, code: e.target.value })}>{Object.values(absences).filter(a => a.code !== 'CITY').map(a => <option key={a.code} value={a.code}>{a.label}</option>)}</select></Field>
-        <Field label="Başlangıç" required><input type="date" min={todayStr()} value={f.date_from} onChange={e => setF({ ...f, date_from: e.target.value, date_to: f.date_to < e.target.value ? '' : f.date_to })} /></Field>
-        <Field label="Bitiş" optional hint="Tek gün için boş bırakın."><input type="date" min={f.date_from || todayStr()} value={f.date_to} onChange={e => setF({ ...f, date_to: e.target.value })} /></Field>
+        <Field label="Başlangıç" required><DateInput min={todayStr()} value={f.date_from} onChange={e => setF({ ...f, date_from: e.target.value, date_to: f.date_to < e.target.value ? '' : f.date_to })} /></Field>
+        <Field label="Bitiş" optional hint="Tek gün için boş bırakın."><DateInput min={f.date_from || todayStr()} value={f.date_to} onChange={e => setF({ ...f, date_to: e.target.value })} /></Field>
         <Field label="Açıklama" optional wide><input value={f.note} maxLength={300} onChange={e => setF({ ...f, note: e.target.value })} /></Field>
       </div>
       <Msg>{msg}</Msg>
