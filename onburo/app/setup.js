@@ -5,6 +5,9 @@ import { supabase } from '../lib/supabase';
 import { todayStr, addDays, monday, fmtD, fmtDT } from '../lib/util';
 import { readWorkbook } from '../lib/shiftplan';
 import { parseReservations, parseDuty } from '../lib/hotelimport';
+import { vipMatch, isHoneymoonValue } from '../lib/hotelstats';
+import { normName } from '../lib/shiftplan';
+import { allReservations } from './ops';
 import { Field, Msg, Loading, LoadError, Empty, toast, ask, errText } from './ui';
 
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
@@ -14,13 +17,15 @@ const XLSX = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.
 function useSetup(ws, ver) {
   const [s, setS] = useState({ loading: true, error: null });
   const load = useCallback(async () => {
-    const [im, du, ev] = await Promise.all([
+    const [im, du, ev, vr, rz] = await Promise.all([
       supabase.from('hotel_imports').select('*').eq('week_start', ws).maybeSingle(),
       supabase.from('duty_managers').select('*').gte('duty_date', todayStr()).order('duty_date').limit(7),
-      supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 6)).order('event_date').order('start_time')
+      supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 6)).order('event_date').order('start_time'),
+      supabase.from('hotel_vip_rules').select('*').order('value'),
+      allReservations(ws, 'vip,special,voucher,rooms')
     ]);
-    const error = im.error || du.error || ev.error;
-    setS(error ? { loading: false, error } : { loading: false, error: null, imp: im.data, duty: du.data, events: ev.data });
+    const error = im.error || du.error || ev.error || vr.error || rz.error;
+    setS(error ? { loading: false, error } : { loading: false, error: null, imp: im.data, duty: du.data, events: ev.data, rules: vr.data, rows: rz.data.filter(r => r.rooms > 0) });
   }, [ws]);
   useEffect(() => { load(); }, [load, ver]);
   return [s, load];
@@ -37,6 +42,7 @@ export function SetupScreen({ c, Head }) {
     {d.loading ? <Loading rows={3} /> : d.error ? <LoadError error={d.error} onRetry={reload} /> : (<>
       <ReservationCard imp={d.imp} onDone={w => { setWs(w); reload(); }} />
       <DutyCard duty={d.duty} onDone={reload} />
+      <VipCard rules={d.rules} rows={d.rows} onDone={reload} />
       <EventsCard ws={ws} events={d.events} onDone={reload} />
     </>)}
   </>);
@@ -103,6 +109,83 @@ function DutyCard({ duty, onDone }) {
         <div className="notice">{p.length} gün okundu: <b>{fmtD(p[0].duty_date)} – {fmtD(p[p.length - 1].duty_date)}</b></div>
         <div className="actions"><button type="button" className="btn" onClick={submit} disabled={f.busy}>Listeyi kaydet</button></div>
       </>)}
+    </div>
+  );
+}
+
+const VIP_FIELDS = [['vip', 'VIP kodu'], ['special', 'Özel durum'], ['voucher', 'Voucher']];
+
+function VipCard({ rules, rows, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const [voucher, setVoucher] = useState('');
+  const [label, setLabel] = useState('');
+  /* Listedeki değerler + kayıtlı kurallar; balayı kayıtları kendi bölümünde gösterilir */
+  const options = field => {
+    const out = new Map();
+    const values = [...rules.filter(x => x.field === field).map(x => x.value),
+      ...rows.flatMap(r => (field === 'special' ? String(r.special || '').split(/[,;/]/) : [r[field]]))];
+    for (const raw of values) {
+      const v = String(raw || '').trim();
+      if (v && !isHoneymoonValue(v) && !out.has(normName(v))) out.set(normName(v), v);
+    }
+    return [...out.values()].sort((a, b) => a.localeCompare(b, 'tr'));
+  };
+  const saved = (field, v) => rules.filter(x => x.field === field && normName(x.value) === normName(v));
+  const count = (field, value) => rows.filter(r => !isHoneymoonValue(r.vip) && !isHoneymoonValue(r.special) && vipMatch(r, { field, value })).length;
+  const toggle = async (field, value, on, tag) => {
+    setBusy(true);
+    const { error } = on
+      ? await supabase.from('hotel_vip_rules').upsert(tag ? { field, value, label: tag } : { field, value })
+      : await supabase.from('hotel_vip_rules').delete().eq('field', field).in('value', saved(field, value).map(x => x.value));
+    setBusy(false);
+    if (error) { toast('Kaydedilemedi: ' + errText(error), { error: true }); return; }
+    if (field === 'voucher') { setVoucher(''); setLabel(''); }
+    onDone();
+  };
+  const pill = (field, v) => (
+    <label key={v} className="pill">
+      <input type="checkbox" checked={saved(field, v).length > 0} disabled={busy} onChange={e => toggle(field, v, e.target.checked)} />{v} ({count(field, v)})
+    </label>
+  );
+  const short = v => v.trim().toLocaleUpperCase('tr').slice(0, 3);
+  const rename = async (value, e) => {
+    const next = short(e.target.value), prev = saved('voucher', value)[0]?.label || '';
+    e.target.value = next;
+    if (next === prev) return;
+    const { error } = await supabase.from('hotel_vip_rules').update({ label: next }).eq('field', 'voucher').eq('value', value);
+    if (error) { e.target.value = prev; toast('Kaydedilemedi: ' + errText(error), { error: true }); return; }
+    toast('Etiket kaydedildi.'); onDone();
+  };
+  const typed = voucher.trim();
+  return (
+    <div className="card">
+      <h2>VIP misafir kuralları</h2>
+      <p className="meta">İşaretli değerlerden en az birine uyan misafirler VIP bölümünde görünür. Parantez içi: seçili haftadaki kayıt sayısı.</p>
+      {VIP_FIELDS.map(([field, label]) => {
+        const list = field === 'voucher' ? rules.filter(x => x.field === field).map(x => x.value) : options(field);
+        return (
+          <div key={field} className="field">
+            <span className="label">{label}</span>
+            <div className="pills" role="group" aria-label={label}>{list.length ? list.map(v => (field !== 'voucher' ? pill(field, v) : (
+              <span key={v} className="pills">
+                {pill(field, v)}
+                <input key={saved(field, v)[0]?.label} className="auto" size={5} maxLength={3} placeholder="Etiket" aria-label={`${v} etiketi`}
+                  defaultValue={saved(field, v)[0]?.label || ''} onBlur={e => rename(v, e)} onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
+              </span>
+            ))) : <span className="meta">Kayıt yok</span>}</div>
+          </div>
+        );
+      })}
+      <form onSubmit={e => { e.preventDefault(); if (typed && !saved('voucher', typed).length) toggle('voucher', typed, true, short(label)); }}>
+        <Field label="Voucher ekle" hint="Listeden seçin veya voucher metnini tam yazın.">
+          <input list="vip-vouchers" value={voucher} onChange={e => setVoucher(e.target.value)} />
+        </Field>
+        <Field label="Listede görünecek etiket" hint="En çok 3 harf. Boş bırakılırsa VIP yazar." optional>
+          <input className="auto" size={5} maxLength={3} value={label} onChange={e => setLabel(e.target.value)} />
+        </Field>
+        <datalist id="vip-vouchers">{options('voucher').map(v => <option key={v} value={v} />)}</datalist>
+        <div className="actions"><button type="submit" className="btn" disabled={busy || !typed}>Ekle</button></div>
+      </form>
     </div>
   );
 }

@@ -9,10 +9,10 @@ import { Icon, Segmented, Loading, LoadError, Empty } from './ui';
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
 
-async function allReservations(ws) {
+export async function allReservations(ws, columns = '*') {
   const rows = [];
   for (let from = 0; ; from += PAGE) {
-    const { data, error } = await supabase.from('hotel_reservations').select('*').eq('week_start', ws).order('id').range(from, from + PAGE - 1);
+    const { data, error } = await supabase.from('hotel_reservations').select(columns).eq('week_start', ws).order('id').range(from, from + PAGE - 1);
     if (error) return { error };
     rows.push(...data);
     if (data.length < PAGE) return { data: rows };
@@ -26,14 +26,15 @@ function useWeek(ws, ver) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const [rz, du, ev] = await Promise.all([
+      const [rz, du, ev, vr] = await Promise.all([
         allReservations(ws),
         supabase.from('duty_managers').select('*').gte('duty_date', ws).lte('duty_date', addDays(ws, 7)),
-        supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 7)).order('start_time')
+        supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 7)).order('start_time'),
+        supabase.from('hotel_vip_rules').select('*')
       ]);
       if (!live) return;
-      const error = rz.error || du.error || ev.error;
-      setS(error ? { loading: false, error } : { loading: false, ws, rows: rz.data, duty: du.data, events: ev.data });
+      const error = rz.error || du.error || ev.error || vr.error;
+      setS(error ? { loading: false, error } : { loading: false, ws, rows: rz.data, duty: du.data, events: ev.data, rules: vr.data });
     })();
     return () => { live = false; };
   }, [ws, ver, attempt]);
@@ -80,7 +81,7 @@ function Week({ d, ws, isAdmin, onDay }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(ws, i);
     const events = d.events.filter(e => e.event_date === date);
-    return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length) };
+    return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length, d.rules) };
   });
   const total = f => days.reduce((n, x) => n + f(x.s), 0);
   const top = f => days.reduce((a, b) => (f(b.s) > f(a.s) ? b : a));
@@ -116,7 +117,7 @@ function Board({ d, date, isAdmin }) {
   const tomorrow = addDays(date, 1);
   const events = d.events.filter(e => e.event_date === date);
   const next = d.events.filter(e => e.event_date === tomorrow);
-  const s = d.rows.length ? dayStats(d.rows, date, events.length) : null;
+  const s = d.rows.length ? dayStats(d.rows, date, events.length, d.rules) : null;
   const duty = d.duty.find(x => x.duty_date === date);
   const dutyNext = d.duty.find(x => x.duty_date === tomorrow);
   return (<>

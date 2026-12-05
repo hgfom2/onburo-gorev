@@ -385,6 +385,7 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_scenario_results' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_assessments' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'training_followups' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_vip_rules' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);

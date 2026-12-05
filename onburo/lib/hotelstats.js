@@ -7,7 +7,12 @@ const market = r => String(r.market || '').trim().toUpperCase();
 const moveSeg = r => (market(r) === 'CASINO' ? 'Casino' : market(r) === 'MICE' ? 'Grup' : 'Sejour');
 const endSeg = r => ({ CASINO: 'Casino', COMPLIMENTARY: 'Comp', 'HOUSE USE': 'House Use' }[market(r)] || 'Otel');
 const isHoneymoon = r => normName(r.vip).includes('balay') || String(r.special || '').toUpperCase().includes('HONEYMOON');
-const isVip = r => !isHoneymoon(r) && (normName(r.vip).startsWith('vip') || normName(r.voucher) === 'ogun ozata');
+/* Weekly Setup'ta seçilen kurallar; özel durum hücresinde birden çok değer olabilir */
+export const vipMatch = (r, rule) => {
+  const have = normName(r[rule.field]), want = normName(rule.value);
+  return rule.field === 'special' ? have.includes(want) : have === want;
+};
+export const isHoneymoonValue = v => isHoneymoon({ vip: v, special: v });
 
 const sum = list => list.reduce((t, r) => ({ rooms: t.rooms + r.rooms, pax: t.pax + r.adults + r.children }), { rooms: 0, pax: 0 });
 const split = (list, keys, of) => keys.map(name => ({ name, ...sum(list.filter(r => of(r) === name)) }));
@@ -39,7 +44,8 @@ function groupsOf(all, date) {
   return [...out.values()].map(({ list, ...g }) => ({ ...g, ...sum(list), status: status(g, date) })).sort((a, b) => b.rooms - a.rooms);
 }
 
-export function dayStats(all, date, eventCount = 0) {
+export function dayStats(all, date, eventCount = 0, rules = []) {
+  const isVip = r => !isHoneymoon(r) && rules.some(x => vipMatch(r, x));
   const rows = all.filter(r => r.rooms > 0);
   const arr = rows.filter(r => r.arrival === date);
   const dep = rows.filter(r => r.departure === date);
@@ -47,7 +53,7 @@ export function dayStats(all, date, eventCount = 0) {
   const guests = test => {
     const order = { 'Giriş': 1, 'İçeride': 2, 'Çıkış': 0 };
     const list = rows.filter(r => test(r) && r.arrival <= date && r.departure >= date)
-      .map(r => ({ id: r.id, room: r.room_no, name: r.guests, tag: normName(r.vip).startsWith('vip') ? r.vip : 'VIP', status: status(r, date) }))
+      .map(r => ({ id: r.id, room: r.room_no, name: r.guests, tag: [r.vip, rules.find(x => x.field === 'voucher' && x.label && vipMatch(r, x))?.label].filter(Boolean).join(' · ') || rules.find(x => x.field === 'special' && vipMatch(r, x))?.value || 'VIP', status: status(r, date) }))
       .sort((a, b) => order[a.status] - order[b.status] || String(a.room).localeCompare(String(b.room), 'tr', { numeric: true }));
     return { list, ...sum(occ.filter(test)) };
   };
