@@ -2,8 +2,9 @@
 /* Eğitim değerlendirmesi: yazılı test, öz değerlendirme, senaryolar, 100 puanlık final ve müdür onayı. */
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { fmtDT } from '../lib/util';
+import { todayStr, addDays, fmtD, fmtDT } from '../lib/util';
 import { Modal, Field, Msg, Loading, LoadError, toast, ask, errText } from './ui';
+import { followupDue } from './trainingreport';
 
 export const SECTIONS = [
   ['knowledge', 'Ürün ve operasyon bilgisi', 20], ['technical', 'Teknik beceri', 25], ['guest', 'Misafir hizmeti ve iletişim', 20],
@@ -14,15 +15,16 @@ function useEval(c, e) {
   const [s, setS] = useState({ loading: true });
   const load = useCallback(async () => {
     const by = t => supabase.from(t).select('*').eq('enrollment_id', e.id).order('id', { ascending: false });
-    const [te, se, sr, as, sc, st, mi, qn] = await Promise.all([
+    const [te, se, sr, as, sc, st, mi, qn, fu] = await Promise.all([
       by('training_test_attempts'), by('training_self_assessments'), by('training_scenario_results'), by('training_assessments'),
       supabase.from('training_scenarios').select('*').eq('program_id', e.program_id).order('created_at').order('id'),
       supabase.from('training_settings').select('*').single(),
       e.status === 'active' ? supabase.rpc('training_missing', { eid: e.id }) : Promise.resolve({ data: [] }),
       supabase.from('training_questions').select('id', { count: 'exact', head: true }).eq('program_id', e.program_id),
+      by('training_followups'),
     ]);
-    const error = [te, se, sr, as, sc, st, mi, qn].find(r => r.error)?.error;
-    setS(error ? { loading: false, error } : { loading: false, tests: te.data, selfs: se.data, results: sr.data, list: as.data, scenarios: sc.data, settings: st.data, missing: mi.data || [], questions: qn.count });
+    const error = [te, se, sr, as, sc, st, mi, qn, fu].find(r => r.error)?.error;
+    setS(error ? { loading: false, error } : { loading: false, tests: te.data, selfs: se.data, results: sr.data, list: as.data, scenarios: sc.data, settings: st.data, missing: mi.data || [], questions: qn.count, followups: fu.data });
   }, [e.id, e.program_id, e.status]);
   useEffect(() => { load(); }, [load, c.ver, e.test_open]);
   return [s, load];
@@ -30,7 +32,7 @@ function useEval(c, e) {
 
 export function Evaluation({ c, e, reload: reloadAll, self }) {
   const [d, load] = useEval(c, e);
-  const [form, setForm] = useState(null); // 'test' | 'self' | 'final'
+  const [form, setForm] = useState(null); // 'test' | 'self' | 'final' | 'followup'
   if (d.loading) return <Loading rows={2} />;
   if (d.error) return <LoadError error={d.error} onRetry={load} />;
   const active = e.status === 'active';
@@ -50,8 +52,32 @@ export function Evaluation({ c, e, reload: reloadAll, self }) {
     if (note) await call('training_decide', { aid: a.id, p_approve: false, p_note: note });
   };
 
+  const due = followupDue(e, d.followups);
+  const canFollow = due && !self && e.user_id !== c.me.id && (c.isMgr || e.mentor_id === c.me.id);
+  const early = due && todayStr() < addDays(due, -7);
+  const ack = async f => {
+    const note = await ask({ title: 'Değerlendirmeyi okudum', label: 'Görüşünüz (yoksa "Yok" yazın)', input: 'Yok', confirm: 'Onayla' });
+    if (note) await call('training_followup_ack', { fid: f.id, p_comment: note }, 'Onayınız kaydedildi.');
+  };
+
   return (
     <section>
+      {e.status === 'completed' && (<>
+        <h3>30. gün değerlendirmesi</h3>
+        {d.followups.map(f => (
+          <div key={f.id} className="titem">
+            <div className="tbody">
+              <b>{f.total} / 100</b> <span className={`badge ${f.outcome === 'ok' ? 'is-ok' : 'is-late'}`}>{f.outcome === 'ok' ? 'Beklentiyi karşılıyor' : 'Ek destek gerekli'}</span>
+              <div className="meta">{SECTIONS.map(([k, l, max]) => `${l}: ${f[k]}/${max}`).join(' · ')}</div>
+              {[['strengths', 'Güçlü yönler'], ['improve', 'Gelişim alanları'], ['action', 'Eylem planı']].map(([k, l]) => f[k] ? <div key={k} className="meta pre"><b>{l}:</b> {f[k]}</div> : null)}
+              <div className="meta">{c.names[f.evaluator_id] || '—'} · {fmtDT(f.created_at)}{f.ack_at ? ` · Personel okudu: ${fmtDT(f.ack_at)} · ${f.ack_comment || ''}` : ' · Personel onayı bekliyor'}</div>
+            </div>
+            {e.user_id === c.me.id && !f.ack_at && <div className="tact"><button type="button" className="btn sm" onClick={() => ack(f)}>Okudum</button></div>}
+          </div>
+        ))}
+        {due && <p className="meta">Sıradaki değerlendirme: <b>{fmtD(due)}</b>{early ? ` (${fmtD(addDays(due, -7))} tarihinden itibaren yapılabilir)` : ''}</p>}
+        {canFollow && !early && <div className="actions"><button type="button" className="btn" onClick={() => setForm('followup')}>30. gün değerlendirmesi yap</button></div>}
+      </>)}
       <h3>Yazılı test</h3>
       <div className="titem">
         <div className="tbody">
@@ -101,6 +127,7 @@ export function Evaluation({ c, e, reload: reloadAll, self }) {
 
       {form === 'test' && <Modal title="Yazılı test" onClose={() => setForm(null)}><TestForm eid={e.id} onDone={async () => { setForm(null); await refresh(); }} /></Modal>}
       {form === 'self' && <Modal title="Öz değerlendirme" onClose={() => setForm(null)}><SelfForm eid={e.id} onDone={async () => { setForm(null); await refresh(); }} /></Modal>}
+      {form === 'followup' && <Modal title="30. gün değerlendirmesi" subtitle={c.names[e.user_id]} onClose={() => setForm(null)}><FollowupForm eid={e.id} onDone={async () => { setForm(null); await refresh(); }} /></Modal>}
       {form === 'final' && <Modal title="Final değerlendirme" subtitle={c.names[e.user_id]} onClose={() => setForm(null)}><FinalForm eid={e.id} settings={d.settings} test={test} onDone={async () => { setForm(null); await refresh(); }} /></Modal>}
     </section>
   );
@@ -169,6 +196,23 @@ function SelfForm({ eid, onDone }) {
     <form onSubmit={e => { e.preventDefault(); s.submit('training_self_assess', { eid, p: v }, () => 'Öz değerlendirme kaydedildi.'); }}>
       {SECTIONS.map(([k, l]) => <Field key={k} label={l} required><select value={v[k] || ''} onChange={set(k)}><option value="">Seçin</option>{[[1, 'Yetersiz'], [2, 'Gelişmeli'], [3, 'Yeterli'], [4, 'İyi'], [5, 'Çok iyi']].map(([n, t]) => <option key={n} value={n}>{n} · {t}</option>)}</select></Field>)}
       <Field label="Desteğe ihtiyaç duyduğum konular" optional><textarea rows={3} value={v.comment} onChange={set('comment')} /></Field>
+      <Msg>{s.err}</Msg>
+      <div className="actions"><button type="submit" className="btn" disabled={s.busy}>Kaydet</button></div>
+    </form>
+  );
+}
+
+function FollowupForm({ eid, onDone }) {
+  const [v, setV] = useState({ outcome: '', strengths: '', improve: '', action: '' });
+  const s = useSubmit(onDone);
+  const set = k => e => setV(x => ({ ...x, [k]: e.target.value }));
+  return (
+    <form onSubmit={e => { e.preventDefault(); s.submit('training_followup', { eid, p: v }, () => '30. gün değerlendirmesi kaydedildi.'); }}>
+      {SECTIONS.map(([k, l, max]) => <Field key={k} label={`${l} (0–${max})`} required><input type="number" min="0" max={max} step="1" value={v[k] ?? ''} onChange={set(k)} /></Field>)}
+      <Field label="Güçlü yönler" optional><textarea rows={2} value={v.strengths} onChange={set('strengths')} /></Field>
+      <Field label="Gelişim alanları" optional><textarea rows={2} value={v.improve} onChange={set('improve')} /></Field>
+      <Field label="Sonuç" required><select value={v.outcome} onChange={set('outcome')}><option value="">Seçin</option><option value="ok">Beklentiyi karşılıyor</option><option value="support">Ek destek gerekli (30 gün sonra tekrar)</option></select></Field>
+      <Field label="Eylem planı" required={v.outcome === 'support'} optional={v.outcome !== 'support'}><textarea rows={3} value={v.action} onChange={set('action')} /></Field>
       <Msg>{s.err}</Msg>
       <div className="actions"><button type="submit" className="btn" disabled={s.busy}>Kaydet</button></div>
     </form>

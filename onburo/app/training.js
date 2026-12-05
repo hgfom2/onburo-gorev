@@ -6,6 +6,7 @@ import { todayStr, addDays, fmtD, fmtDT } from '../lib/util';
 import { Modal, Field, Segmented, Msg, Loading, LoadError, Empty, toast, ask, errText } from './ui';
 import { Evaluation } from './trainingeval';
 import { useBank, Bank, RulesCard } from './trainingbank';
+import { Report, PrintButton, followupDue } from './trainingreport';
 
 export const POSITIONS = {
   buggy: 'Buggy Driver', bellboy: 'Bellboy', rezidans: 'Rezidans Resepsiyonisti', santral: 'Santral (Call Center)',
@@ -29,6 +30,8 @@ async function all(query) {
 const chunks = list => Array.from({ length: Math.ceil(list.length / 100) }, (_, i) => list.slice(i * 100, i * 100 + 100));
 const ordered = items => [...items].sort((a, b) => a.stage - b.stage || a.day_no - b.day_no || a.sort - b.sort || a.topic.localeCompare(b.topic, 'tr'));
 
+const dueSoon = (e, d) => { const due = followupDue(e, d.followups); return !!due && due <= addDays(todayStr(), 7); };
+
 function useTraining(ver) {
   const [s, setS] = useState({ loading: true });
   const load = useCallback(async () => {
@@ -39,11 +42,12 @@ function useTraining(ver) {
       ]);
       const pids = [...new Set(enrollments.map(e => e.program_id).concat(programs.filter(p => p.status !== 'archived').map(p => p.id)))];
       const eids = enrollments.map(e => e.id);
-      const [items, progress] = await Promise.all([
+      const [items, progress, followups] = await Promise.all([
         pids.length ? all(() => supabase.from('training_items').select('*').in('program_id', pids).order('id')) : [],
         Promise.all(chunks(eids).map(ids => all(() => supabase.from('training_progress').select('*').in('enrollment_id', ids).order('enrollment_id').order('item_id')))).then(r => r.flat()),
+        all(() => supabase.from('training_followups').select('id,enrollment_id,outcome,created_at').order('id')),
       ]);
-      setS({ loading: false, programs, enrollments, items, progress });
+      setS({ loading: false, programs, enrollments, items, progress, followups });
     } catch (error) { setS({ loading: false, error }); }
   }, []);
   useEffect(() => { load(); }, [load, ver]);
@@ -75,11 +79,13 @@ export function TrainingScreen({ c, Head }) {
   const [d, reload] = useTraining(c.ver);
   const [tab, setTab] = useState(null);
   const mine = d.enrollments?.filter(e => e.user_id === c.me.id) || [];
-  const mentored = d.enrollments?.filter(e => e.mentor_id === c.me.id && e.status === 'active') || [];
+  // Tamamlananlardan yalnızca 30. gün değerlendirmesi yaklaşanlar eğitmen listesinde kalır
+  const mentored = d.enrollments?.filter(e => e.mentor_id === c.me.id && (e.status === 'active' || dueSoon(e, d))) || [];
   const tabs = [
     ['mine', 'Eğitimim'],
     mentored.length && ['mentor', `Eğittiklerim (${mentored.length})`],
     c.isMgr && ['track', 'Takip'],
+    c.isMgr && ['report', 'Rapor'],
     c.isAdmin && ['programs', 'Programlar'],
   ].filter(Boolean);
   const fallback = mine.length ? 'mine' : c.isMgr ? 'track' : mentored.length ? 'mentor' : 'mine';
@@ -93,6 +99,7 @@ export function TrainingScreen({ c, Head }) {
         : <Empty title="Size atanmış bir eğitim yok">Eğitim ataması yönetici veya süpervizör tarafından yapılır.</Empty>)}
       {view === 'mentor' && mentored.map(e => <Enrollment key={e.id} c={c} d={d} e={e} reload={reload} collapsed />)}
       {view === 'track' && <Tracking c={c} d={d} reload={reload} />}
+      {view === 'report' && <Report c={c} programs={d.programs} />}
       {view === 'programs' && <><RulesCard c={c} /><Programs c={c} d={d} reload={reload} /></>}
     </>)}
   </>);
@@ -112,8 +119,9 @@ function Enrollment({ c, d, e, reload, self, collapsed }) {
 }
 
 function Body({ c, e, x, reload, self }) {
-  const [part, setPart] = useState('items');
+  const [part, setPart] = useState(e.status === 'completed' ? 'eval' : 'items');
   return (<>
+    {x.program && <div className="actions"><PrintButton c={c} program={x.program} e={e} /></div>}
     <p><Segmented label="Bölüm" value={part} options={[['items', 'Maddeler'], ['eval', 'Değerlendirme']]} onChange={setPart} /></p>
     {part === 'items' ? <Items c={c} e={e} x={x} reload={reload} self={self} /> : <Evaluation c={c} e={e} reload={reload} self={self} />}
   </>);
@@ -193,7 +201,7 @@ function Tracking({ c, d, reload }) {
           <tr key={e.id}>
             <td>{c.names[e.user_id]}</td><td>{x.program?.title}</td><td>{c.names[e.mentor_id] || <span className="badge is-late">Eğitmen yok</span>}</td>
             <td className="nowrap">%{x.pct} · {x.done}/{x.total}</td>
-            <td>{x.waiting > 0 && <span className="badge is-info">{x.waiting} onay</span>} {x.late > 0 && <span className="badge is-late">{x.late} geciken</span>}</td>
+            <td>{dueSoon(e, d) && <span className="badge is-late">30. gün: {fmtD(followupDue(e, d.followups))}</span>} {x.waiting > 0 && <span className="badge is-info">{x.waiting} onay</span>} {x.late > 0 && <span className="badge is-late">{x.late} geciken</span>}</td>
             <td><button type="button" className="btn ghost sm" onClick={() => setOpenId(e.id)}>Aç</button></td>
           </tr>
         ))}</tbody>
@@ -204,7 +212,7 @@ function Tracking({ c, d, reload }) {
       <Modal title={c.names[cur.e.user_id]} subtitle={cur.x.program?.title} onClose={() => setOpenId(null)}>
         <Summary c={c} e={cur.e} x={cur.x} />
         {cur.e.status === 'active' && cur.e.user_id !== c.me.id && <Manage c={c} e={cur.e} reload={reload} onClosed={() => setOpenId(null)} />}
-        <Body c={c} e={cur.e} x={cur.x} reload={reload} />
+        <Body key={cur.e.id} c={c} e={cur.e} x={cur.x} reload={reload} />
       </Modal>
     )}
   </>);
@@ -298,6 +306,7 @@ function Programs({ c, d, reload }) {
           : <p className="meta">Süre: {cur.duration_days} gün</p>}
         {isDraft && pending > 0 && <div className="notice is-warn">{pending} kayıt [HOTEL MANAGEMENT TO CONFIRM] işaretli. Her birini otel kuralına göre düzenleyip işareti kaldırın.</div>}
         <div className="actions">
+          <PrintButton c={c} program={cur} label="Boş formları yazdır" />
           {isDraft && part === 'items' && <button type="button" className="btn" onClick={() => setEdit({ stage: 4, day_no: 4, sort: items.length + 1 })}>Madde ekle</button>}
           {isDraft && <button type="button" className="btn ghost" onClick={publish} disabled={pending > 0}>Yayınla</button>}
           {!isDraft && !draft && <button type="button" className="btn" onClick={newVersion}>Değiştirmek için yeni sürüm</button>}

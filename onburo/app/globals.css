@@ -467,3 +467,4 @@ td.is-late{color:var(--late);font-weight:700}
 .tnote{width:100%;margin-top:var(--s2)}
 details.card>summary{cursor:pointer}
 details.card[open]>summary{margin-bottom:var(--s3)}
+.printframe{position:fixed;width:0;height:0;border:0;right:0;bottom:0}
