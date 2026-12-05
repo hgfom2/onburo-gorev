@@ -371,6 +371,7 @@ function Main() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_imports' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'duty_managers' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_events' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hotel_vip_rules' }, kick)
       .subscribe();
     const onVis = () => { if (document.visibilityState === 'visible') kick(); };
     document.addEventListener('visibilitychange', onVis);
