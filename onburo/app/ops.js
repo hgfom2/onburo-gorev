@@ -220,8 +220,7 @@ function Board({ d, date, isAdmin }) {
       )}
       {s && (
         <div>
-          <Guests title="VIP misafirler" g={s.vip} tags />
-          <Guests title="Balayı misafirleri" g={s.honeymoon} />
+          <GuestPanel vip={s.vip} honeymoon={s.honeymoon} />
         </div>
       )}
       <div>
@@ -277,14 +276,20 @@ function Fx() {
   );
 }
 
-function Guests({ title, g, tags }) {
+function GuestPanel({ vip, honeymoon }) {
+  const [tab, setTab] = useState('vip');
+  const g = tab === 'vip' ? vip : honeymoon;
+  const title = tab === 'vip' ? 'VIP misafirler' : 'Balayı misafirleri';
   const fmt = s => <span className={`badge ${s === 'Giriş' ? 'is-ok' : s === 'Çıkış' ? 'is-late' : ''}`}>{s}</span>;
   return (
     <section className="card">
-      <h2>{title} <span className="meta">{g.rooms} oda · {g.pax} kişi</span></h2>
+      <h2>Özel misafirler</h2>
+      <Segmented label="Misafir türü" value={tab} onChange={setTab}
+        options={[['vip', `VIP (${vip.list.length})`], ['honey', `Balayı (${honeymoon.list.length})`]]} />
+      <p className="meta">{g.rooms} oda · {g.pax} kişi</p>
       {g.list.length
         ? <ul className="ops-list" tabIndex={0} aria-label={title}>{g.list.map(x => (
-          <li key={x.id}><b>{x.room || '—'}</b><span>{x.name}{tags && <small className="meta"> · {x.tag}</small>}</span>{fmt(x.status)}</li>
+          <li key={x.id}><b>{x.room || '—'}</b><span>{x.name}{tab === 'vip' && <small className="meta"> · {x.tag}</small>}</span>{fmt(x.status)}</li>
         ))}</ul>
         : <p className="meta">Bu gün kayıt yok.</p>}
     </section>
