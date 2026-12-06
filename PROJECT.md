@@ -1,123 +1,170 @@
 # Önbüro Görevler — Project Brief & Codebase Analysis
 
-- **Repo:** https://github.com/hgfom2/onburo-gorev (MIT license)
-- **Analysed commit:** `3fca5cf` — merge of PR #4 `feature/multi-shift` (2026-11-27)
-- **Scope of this analysis:** source code, SQL and config in the repo only. The app was not run, and the live Supabase / Vercel settings were not inspected, so anything marked *verify* depends on those.
+- **Repo:** https://github.com/huseyingur/onburo-gorev (MIT license; moved from `hgfom2/onburo-gorev`)
+- **Live:** https://onburo-gorev.vercel.app
+- **Analysed:** `main`, 119 commits, latest migration `v40` (2026-12-06)
+- **Scope:** source code, SQL and config in the repo only. The app was not run and the live Supabase / Vercel settings were not inspected, so anything marked *verify* depends on those.
+- **Companion file:** `CLAUDE.md` holds the short working rules for AI assistants. This file is the long-form description.
 
 ---
 
 ## 1. What it is
 
-A web app for a hotel front office (önbüro; the header reads "Grand Sapphire · Önbüro Görevler") to plan, assign and track daily work across three shifts. The whole UI is in Turkish and it is built for a small team (about 15 people).
+A web app for a hotel front office (önbüro; header "Grand Sapphire · Önbüro Görevler") to plan, assign and track daily work across three shifts, plus the operational boards the front office needs around it. The whole UI is Turkish. Built for roughly 15–40 staff.
 
-- Managers create one-off and recurring tasks, assign them to people, and watch completion.
-- Reception staff see their own work and tick it off.
-- A daily job generates the day's tasks from recurring definitions.
-- Special task types: checklists with per-person sub-items, and a cash handover (kasa devri) that requires a photo of the cash report.
+Core areas:
+
+- **Tasks:** one-off and recurring tasks, checklists with per-person sub-items, cash handover (kasa devri) with report photo, guest request / follow-up tasks, task level (1–5) versus staff power.
+- **Shift plan:** weekly Excel plan imported into the app, leave requests, and automatic task assignment from the plan.
+- **Groups (BEO):** group bookings with auto-generated tasks; BEO PDF import.
+- **Operations board:** occupancy, arrivals / departures, VIP / honeymoon guests, groups, events, duty manager, weather, TCMB exchange rates. Fed by Weekly Setup uploads.
+- **Announcements (Duyuru Merkezi):** per-user acknowledgement, attachments, archive, urgent popup.
+- **Handover notes, audit log, per-user settings, role permission matrix with role preview.**
 
 ## 2. Tech stack
 
 | Layer | Choice |
 |---|---|
-| Frontend | Next.js 14.2 (App Router), React 18, plain JavaScript (no TypeScript), one global CSS file, no UI library |
-| Backend | 3 Next.js route handlers + Supabase (Postgres with Row Level Security, Auth, Realtime, Storage) |
-| Hosting | Vercel (daily cron defined in `vercel.json`) |
+| Frontend | Next.js 14.2 (App Router), React 18, plain JavaScript (no TypeScript), one global CSS file (`globals.css`, CSS variables, dark theme), no UI library, Inter via `next/font` |
+| Backend | 5 Next.js route handlers + Supabase (Postgres with RLS, Auth, Realtime, Storage) |
+| Client-only libs | `pdfjs-dist` 4.10.38 (BEO PDF parsing in the browser). `.xlsx` files are read by a hand-written zip/XML reader (`lib/shiftplan.js`, uses `DecompressionStream`), no Excel dependency |
+| Hosting | Vercel; daily job in `vercel.json` |
 | Email | Resend (optional morning reminder) |
-| Tooling | None: no tests, linter, TypeScript config or CI. Only 4 runtime dependencies. |
+| External data | Open-Meteo (weather, called from the browser), TCMB `today.xml` (via `/api/kur`) |
+| Tooling | None: no tests, linter, TypeScript config or CI. 4 runtime dependencies |
 
 ## 3. Repository layout
 
 ```
 onburo-gorev/
-├── LICENSE, .gitignore
-└── onburo/                      ← the Next.js app (Vercel Root Directory must be "onburo")
-    ├── README.md                ← Turkish, only covers the v2 update (outdated)
+├── LICENSE, .gitignore, PROJECT.md, CLAUDE.md
+└── onburo/                       ← Next.js app (Vercel Root Directory must be "onburo")
+    ├── README.md                 ← outdated (covers v2 only)
     ├── package.json, next.config.js (empty), vercel.json
     ├── app/
     │   ├── layout.js, globals.css
-    │   ├── page.js              ← 702 lines: login, all screens, all forms
-    │   ├── checklist.js         ← sub-items list/editor, cash handover form
+    │   ├── page.js               ← login, app state, task card, Mine / Shift / Requests / Unassigned / Report / Manage / TaskForm / Users
+    │   ├── shell.js              ← sidebar + bottom bar, PAGES map, hash routing
+    │   ├── ui.js                 ← icons, Modal, ask(), toast(), Menu, Field, DateInput, TimeInput, Segmented, states
+    │   ├── checklist.js          ← sub-items list / editor, cash handover form
+    │   ├── groups.js             ← BEO groups, PDF import, group task rules
+    │   ├── plan.js               ← shift plan, Excel import, staff matching, auto-assign dialog
+    │   ├── leave.js              ← off / leave requests
+    │   ├── ops.js                ← operations board (day / week), weather, FX
+    │   ├── setup.js              ← Weekly Setup: reservations, duty managers, VIP rules, events
+    │   ├── announce.js           ← announcements, read tracking, urgent popup
+    │   ├── handover.js           ← handover notes, nowShift()
+    │   ├── audit.js              ← change log + "who completed what" report
+    │   ├── settings.js           ← "Ayarlarım": theme, notifications, auto-logout, PIN, reminder email
+    │   ├── perms.js              ← role permission matrix (canFor, pageVisible, PermissionsCard)
+    │   ├── roles.js              ← role preview (read-only view as another group)
+    │   ├── notify.js             ← browser notifications, assignment alerts
     │   └── api/
-    │       ├── login/route.js   ← username + PIN → Supabase session
-    │       ├── users/route.js   ← admin-only user management (service role)
-    │       └── cron/route.js    ← daily task generation + email reminders
+    │       ├── login/route.js    ← username + PIN → session (rate limited)
+    │       ├── users/route.js    ← admin-only user management (service role)
+    │       ├── me/route.js       ← own reminder email, PIN change
+    │       ├── cron/route.js     ← daily task generation, auto-assign, email reminders, cleanup
+    │       └── kur/route.js      ← TCMB USD / EUR / GBP rates (cached 1 h)
     ├── lib/
-    │   ├── supabase.js          ← browser client (anon key)
-    │   ├── util.js              ← time zone, recurrence (occursOn), deadlines (dueFor)
-    │   └── image.js             ← browser-side JPEG compression for cash reports
+    │   ├── util.js               ← time zone, recurrence (occursOn), deadlines (dueFor, zonedIso), GROUPS, levels, power
+    │   ├── supabase.js           ← browser client with read-only guard for role preview
+    │   ├── nostore.js            ← fetch with cache:'no-store' for server-side Supabase calls
+    │   ├── prefs.js              ← account prefs (user_prefs), device prefs (localStorage), auto-logout
+    │   ├── shiftplan.js          ← Excel reader + shift plan parser (pure functions)
+    │   ├── hotelimport.js        ← reservation list and duty manager Excel parsers (pure)
+    │   ├── hotelstats.js         ← occupancy, density score, VIP rules, groups (pure)
+    │   ├── beo.js                ← BEO PDF → group form fields
+    │   └── image.js              ← browser JPEG compression
     └── supabase/
-        ├── schema.sql           ← full current schema (v1–v6 merged)
-        └── migration_v2/v3/v5/v6.sql
+        ├── schema.sql            ← current schema, v1–v28 and v40 merged
+        └── migration_v2 … v40.sql (no v4; v1 is schema.sql)
 ```
 
 ## 4. Architecture
 
 - **The browser talks directly to Supabase** with the public anon key. Security is enforced by RLS policies and triggers in the database, not by the Next.js layer.
-- **Next.js server routes exist only for what needs the service-role key:** PIN login, user administration, the daily cron.
-- **Login:** username becomes `<username>@onburo.local`; the password is `PIN + PIN_PEPPER`. `/api/login` signs in on the server and returns tokens; the client calls `setSession`. An email/password fallback ("first admin") is shown on the login page.
-- **Live updates:** the client subscribes to `tasks`, `task_notes`, `task_items`, `cash_handovers`. Any change triggers a debounced (800 ms) reload of the current screens. It also reloads when the tab becomes visible and polls every 5 minutes as a fallback.
-- **Time zone:** `Europe/Nicosia`, with deadlines written as `+03:00`.
+- **Server routes exist only for what needs the service-role key:** PIN login, user administration, own-account changes, the daily cron.
+- **Login:** username becomes `<username>@onburo.local`; the password is `PIN + PIN_PEPPER`. `/api/login` signs in on the server and returns tokens; the client calls `setSession`. An email / password fallback ("first admin") is on the login page.
+- **Routing:** hash based (`#shift`, `#plan` …) through `useHashPage`; allowed pages come from `PAGES` + `allowed()` + `canFor()`.
+- **Live updates:** the client subscribes to tasks, notes, items, cash handovers, groups, handover notes, leave requests and hotel tables; any change triggers a debounced (800 ms) reload (`c.ver`). Also reloads on tab focus and polls every 5 minutes.
+- **Time zone:** `Europe/Nicosia` everywhere (DST aware: `zonedIso`, `dueFor`, SQL `at time zone`). The old hard-coded `+03:00` is gone.
+- **Data loading:** `fetchAll()` pages past the 1000-row Supabase limit; `useLoad()` handles loading / error / stale states.
+- **Role preview:** an admin can open any group's screens read-only; writes are blocked client-side (`setReadOnly`) because the session is still the admin's.
 
-## 5. Data model
+## 5. Data model (main tables)
 
-| Table | Purpose |
+| Area | Tables |
 |---|---|
-| `profiles` | One row per auth user: `full_name`, `username`, `role` (admin / supervisor / receptionist), `active`, plus `email` and `notify_email` (readable by the server only) |
-| `categories` | Operasyon, Misafir İlişkileri, İdari, Checklist, Yönetim (`mgr_only` = visible to managers only) |
-| `templates` | Recurring task definitions: shift, recurrence (`daily`, `weekly` + weekdays, `monthly_first`, `monthly_last`), optional `due_time`, `kind` (`normal` / `cash_handover`) |
-| `template_items` | Checklist sub-items of a recurring definition, each with its own assignee |
-| `tasks` | Concrete tasks: `status` (open / done / cancelled), `due_date`, `due_at`, `template_id`, `kind`, cancel reason/by/at. Unique on `(template_id, due_date)` |
-| `task_items` | Sub-items copied onto each generated task (a trigger does the copy), with a `done` flag |
-| `task_notes` | Notes on a task |
-| `task_presets` | Quick-fill forms for one-off tasks (shown as "Görev şablonları" in the UI) |
-| `cash_handovers` | One row per cash handover task: giver, receiver, report photo path |
-| Storage `kasa-raporlari` | Private bucket, JPEG only, 2 MB limit |
+| People | `profiles` (`role` admin / supervisor / receptionist, `user_group`, `power`, `active`, `username`; `email` and `notify_email` readable by the server only), `user_prefs`, `role_permissions` |
+| Tasks | `categories` (`mgr_only`), `templates`, `template_items`, `tasks` (status, `due_date`, `due_at`, `level`, `kind`, `auto_assigned`, `completed_by`, `group_id`, `rule_id`), `task_items`, `task_notes`, `task_presets`, `cash_handovers` |
+| Groups | `beo_groups`, `group_rules` |
+| Shift plan | `shift_types`, `absence_types`, `staff`, `staff_plan`, `daily_stats`, `plan_notes`, `plan_imports`, `leave_requests`, `assign_settings` |
+| Hotel board | `hotel_imports`, `hotel_reservations`, `duty_managers`, `hotel_events`, `hotel_vip_rules` |
+| Other | `handover_notes`, `announcements`, `announcement_reads`, `announcement_files`, `audit_log`, `login_attempts` (service role only) |
+| Storage | `kasa-raporlari` (JPEG, 2 MB), `bilgilendirme-ekleri` (JPG / PNG / PDF, 5 MB); both private |
 
-Database functions and triggers: `handle_new_user`, `my_role`, `cat_visible`, `guard_task_update`, `guard_item_update`, `copy_template_items`.
+Key functions and triggers: `my_role`, `my_power`, `power_of`, `has_perm`, `cat_visible`, `norm_name`; `guard_task_update`, `guard_task_others`, `guard_item_update`, `guard_group_update`, `guard_announcement`, `guard_leave`; `check_*_assignee`; `copy_template_items`; `sync_task_from_items`; `stamp_task_completion`, `stamp_announcement`, `flag_auto_assign`; `audit_row`; RPCs `generate_group_tasks`, `import_shift_plan`, `apply_plan_assignments`, `import_reservations`.
 
-> Naming trap: in the UI "Görev şablonları" means `task_presets` (quick-fill), while the recurring definitions are `templates` ("Aktif tekrarlayan görevler").
+> Naming trap: in the UI "Görev şablonları" means `task_presets` (quick fill); recurring definitions are `templates` ("Tekrarlayan").
+> Training module: added in v33–v38 and **removed in v39** (tables and functions dropped). Issue #41 (onboarding) will start fresh.
 
-## 6. Roles and permissions (as enforced by RLS and triggers)
+## 6. Roles and permissions
 
-| Action | Admin | Supervisor | Receptionist |
+Three layers decide what a user can do:
+
+1. **`role`** (DB level): `admin`, `supervisor`, `receptionist`. RLS and triggers use this.
+2. **`user_group`** (`admin`, `manager`, `supervisor`, `receptionist`, `santralist`, `rezidans`, `bellboy`, `buggy`, `trainee`). Admin and Manager both have `role = 'admin'`. Santralist, Rezidans, Bellboy, Buggy and Trainee have `role = 'receptionist'`.
+3. **`power`** (1–5): admin and supervisor are fixed at 5 (v40); others default per group and an admin can change them. A task of level N cannot be assigned to or completed by someone with power < N.
+
+Module permissions (`role_permissions`, group × module → view / add / edit / delete) cover `gorevlerim`, `vardiya`, `vardiya_plani`, `bilgilendirmeler`, `gruplar`. **Only `gruplar` and `bilgilendirmeler` are enforced in the database** (v28 via `has_perm`); the others only hide pages in the UI.
+
+| Action | Admin / Manager | Supervisor | Receptionist-role groups |
 |---|:-:|:-:|:-:|
-| See tasks, notes, items | all | all | all except category Yönetim |
-| See Yönetim category | ✔ | ✔ | ✘ |
-| Create tasks, recurring definitions, presets | ✔ | ✔ | ✘ |
-| Edit task details, assign, delete tasks | ✔ | ✔ | ✘ (trigger blocks title, shift, assignee, due date, kind…) |
-| Complete / cancel a task | ✔ | ✔ | only if assignee, item assignee, or cash giver/receiver |
-| Reopen a cancelled task | ✔ | ✔ | ✘ |
-| Add notes | ✔ | ✔ | only on own tasks |
-| Tick a checklist item | ✔ | ✔ | only own items |
-| Record a cash handover | ✔ | ✔ | only as giver or receiver |
-| View cash report photos | ✔ | ✔ | ✔ (every active user) |
-| Manage users | ✔ (via `/api/users`) | ✘ | ✘ |
-| Edit categories | ✔ in DB, but there is no UI | ✘ | ✘ |
+| See tasks | all | all | all except `mgr_only` categories (Yönetim, Grup) |
+| Create tasks, templates, presets | ✔ | ✔ | ✘ (only Misafir&Takip requests, unassigned) |
+| Edit details, assign, delete | ✔ | ✔ | ✘ |
+| Complete a task | ✔ | ✔ | any task up to their power; others' tasks can be completed or own completion undone; cash handover only as giver / receiver |
+| Tick a checklist item | ✔ | ✔ | any item up to their power |
+| Cancel a task | ✔ | ✔ | own / created by them |
+| Notes | ✔ | ✔ | on tasks assigned to them |
+| Announcements, groups | ✔ | per `role_permissions` | per `role_permissions` |
+| Shift plan import, auto-assign settings, staff matching | ✔ | ✔ | ✘ |
+| Leave requests: decide | ✔ | ✘ | ✘ (can file and withdraw own) |
+| Audit log | ✔ | ✔ | ✘ |
+| Weekly Setup, Users, Role permissions | ✔ | ✘ | ✘ |
 
-## 7. Screens
+## 7. Screens (`PAGES` in `shell.js`)
 
-| Tab | Who | Content |
+| Key | Label | Who |
 |---|---|---|
-| Bilgilendirme | everyone (write: managers) | Announcements with per-user "Okudum, Anladım", read tracking, attachments, archive (`app/announce.js`, `migration_v20.sql`) |
-| Görevlerim | everyone | Own tasks (also tasks where only a sub-item is assigned), late / due-in-2-hours banner |
-| Vardiya / Gün | everyone | Tasks by date and shift, with overdue open tasks, completion counter |
-| Atanmamış | managers | Open tasks with no assignee |
-| Personel raporu | managers | This week / last week per person: total, done, open, cancelled, late |
-| Görev ekle | managers | New task form (one-off or recurring, multi-shift), presets, list of active recurring tasks |
-| Kullanıcılar | admin | Create / edit users, PIN, role, reminder email, deactivate |
-
-Task card: checkbox, assign, edit, notes, cancel (reason required), reopen, checklist items, cash handover info. New one-off tasks are highlighted in a "Yeni görevler" group at the top; the Checklist category is sorted to the bottom.
+| mine | Görev Merkezim | everyone; also tasks where only a sub-item is assigned, plus open follow-ups and handover side cards |
+| ops | Operasyon Merkezi | everyone (data from Weekly Setup) |
+| bilgi | Duyuru Merkezi | per permission |
+| shift | Vardiya Operasyonları | everyone |
+| plan | Shift | everyone read; managers import / configure |
+| handover | Vardiya Devir Kayıtları | everyone |
+| request | Misafir Talep ve Takip | everyone (creates Misafir&Takip tasks) |
+| groups | Grup Operasyonları | per permission |
+| manage, un, report | Görev ekle, Atanmamış, Personel raporu | managers (admin / supervisor) |
+| setup, users, roles | Weekly Setup, Kullanıcılar, Rol yetkileri | admin |
+| audit | Denetim | managers |
+| settings | Ayarlarım | everyone |
 
 ## 8. Business rules
 
-- **Shifts:** A 08:00–16:00, B 16:00–00:00 (default deadline 23:59), C 00:01–08:00 **of the next calendar day**. The "27 Kasım gece vardiyası" runs 28 Kasım 00:01–08:00, so its tasks have `due_date` 27 and `due_at` 28 08:00 (`dueFor` in `lib/util.js`). The operational day runs 08:00 → next 08:00 (`opDayStr()`) and is the default date of "Vardiya / Gün". Default deadline is the shift end unless the definition sets `due_time`; for C it must be 08:00 or earlier.
-- **Recurring tasks:** one definition per shift (selecting several shifts creates several definitions, each with its own assignee and sub-item assignees). If the task occurs today, today's task is inserted immediately.
-- **One-off deadline:** an exact date and time, or a relative duration (hours / days from now).
-- **Late** means open and `due_at` is in the past.
-- **Cancel:** a reason of at least 3 characters is enforced by a DB constraint.
-- **Cash handover:** cannot be marked done without a `cash_handovers` row (giver ≠ receiver, JPEG report). The browser compresses the photo to ≤ 1.8 MB.
-- **Yönetim category:** hidden from receptionists; the form refuses to assign such tasks to receptionists.
-- **Deactivating a user** sets `active=false` (RLS then denies everything) and bans the auth user.
+- **Shifts:** A 08:00–16:00, B 16:00–00:00 (default deadline 23:59), C 00:01–08:00 **of the next calendar day**. A C task has `due_date` = shift day and `due_at` = next day ≤ 08:00. The operational day runs 08:00 → next 08:00 (`opDayStr()`), the default date of Vardiya Operasyonları. Completed in v7 / v10.
+- **Recurring tasks:** one `template` per shift (multi-shift selection creates several). Cron generates the day's tasks and **catches up the last 3 days** if a run was missed. Saving a recurring task also inserts today's task immediately.
+- **Checklists:** a parent task with sub-items cannot be completed until all items are done; ticking the last item completes the task automatically, un-ticking reopens it (v12, DB trigger + UI).
+- **Cash handover:** cannot be marked done without a `cash_handovers` row (giver ≠ receiver, JPEG report ≤ 1.8 MB after browser compression).
+- **Follow-up tasks (Misafir&Takip):** created by anyone, always unassigned, visible in every shift from start day until the end date or completion, not counted as "unassigned".
+- **Yönetim / Grup categories:** `mgr_only`; hidden from receptionist-role users. Group tasks are generated in shift B (v24) and never assigned to receptionist-role rule owners.
+- **Auto-assignment (v23, v40):** when enabled in Shift > Otomatik atama, `apply_plan_assignments` distributes unassigned template-generated tasks and open sub-items to people on the day's plan (account linked to `staff`, department in the configured list). Half-shifts (D, E, F, M) map to the shift they overlap most. Least loaded person wins; power must be ≥ task level. Admin and Manager are excluded from the pool. Manual assignments are never touched; system ones carry `auto_assigned` and show a "Plana göre" badge. Runs from cron, plan import, staff matching, the settings dialog and template creation / resume.
+- **Late:** open and `due_at` in the past.
+- **Cancel:** reason ≥ 3 characters (DB constraint).
+- **Completion stamp:** `completed_by` / `completed_at` are written by the database (`stamp_task_completion`).
+- **Leave requests:** file → admin approves / rejects; approval does not change the imported plan.
+- **Deactivating a user:** `active = false` (RLS then denies everything) and the auth user is banned.
+- **Retention:** audit log 1 year, `login_attempts` 24 h (cron cleans both).
 
 ## 9. Configuration
 
@@ -125,66 +172,85 @@ Task card: checkbox, assign, edit, notes, cancel (reason required), reopen, chec
 |---|:-:|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | ✔ | Supabase endpoint |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | ✔ | Browser client |
-| `SUPABASE_SERVICE_ROLE_KEY` | ✔ | User admin and cron (server only) |
-| `PIN_PEPPER` | ✔ | Appended to PINs; never change it after users exist or all PINs become invalid |
+| `SUPABASE_SERVICE_ROLE_KEY` | ✔ | User admin, login throttling, cron (server only) |
+| `PIN_PEPPER` | ✔ | Appended to PINs; never change it after users exist or every PIN becomes invalid |
 | `CRON_SECRET` | ✔ | Bearer token the cron endpoint checks |
 | `RESEND_API_KEY`, `MAIL_FROM`, `APP_URL` | optional | Morning reminder emails |
 
-Only `PIN_PEPPER` and the service-role key are mentioned in the current README.
+**New install:** create a Supabase project → run `supabase/schema.sql` → run `migration_v29.sql` … `v32.sql` (v33–v38 added the training module that v39 drops again, so skip v33–v39) → turn **off** "Allow new users to sign up" (Authentication settings) → add the first user under Authentication → promote it with `update profiles set role='admin', user_group='admin' …` → set env vars in Vercel (Root Directory `onburo`) → deploy → log in with the email fallback and give yourself a username and PIN.
 
-**New install:** create a Supabase project → run `supabase/schema.sql` → add the first user under Authentication → promote it with `update profiles set role='admin' …` → set the env vars in Vercel (Root Directory `onburo`) → deploy → log in with the email fallback and give yourself a username and PIN.
+**Schedule (`onburo/vercel.json`):** daily 07:00 Europe/Nicosia, `GET /api/cron`, checks `CRON_SECRET`. Generates today's tasks (with catch-up), runs auto-assignment, sends reminder emails, deletes old audit / login-attempt rows.
 
-**Zamanlama (Vercel Schedules, `onburo/vercel.json`):** her gün 07:00 Europe/Nicosia, `GET /api/cron` (CRON_SECRET gerekir). It generates today's tasks from active definitions and sends one email per user who has a reminder address.
-
-## 10. Review findings
+## 10. Review findings (status after re-reading `main`)
 
 Severity is my judgement from the code. Items marked *verify* depend on settings outside the repo.
 
-### Security and data integrity
+### Fixed since the first review
+
+| Old # | Finding | Now |
+|---|---|---|
+| 2 | No login attempt limit | `login_attempts` table: 5 failures / 15 min per username, 20 per IP; PIN change in `/api/me` limited to 5 / 15 min |
+| 3 | Assignee could falsify completion stamps | `completed_by` / `completed_at` stamped by trigger (v18) |
+| 8 | No catch-up after a failed cron run | cron generates the last 3 missing days |
+| 9 | Checklist did not auto-complete, no progress | DB trigger + UI progress (v12) |
+| 11 | Hard delete with no trace | `audit_log` records changes (delete of manual tasks too); permanent delete still exists |
+| – | Hard-coded `+03:00` | `zonedIso` handles DST; SQL uses `at time zone 'Europe/Nicosia'` |
+| 5 (part) | Assignment dropdowns listed everyone | dropdowns filter by power and `mgr_only`; auto-assign respects both |
+
+### Open
 
 | # | Sev. | Finding | Suggested fix |
 |---|---|---|---|
-| 1 | High (*verify*) | `handle_new_user()` creates a profile for **every** new auth user, and `profiles.active` defaults to `true` with role `receptionist`. The anon key is public, so if "Allow new users to sign up" is on in Supabase Auth (the default), a stranger could register and read tasks, notes, staff names and all cash report photos. | Turn off public sign-ups in Supabase. Also default new profiles to `active=false` (the users API already sets `active: true` when an admin creates someone) and update the bootstrap step in the README. |
-| 2 | Medium | PINs are 4–6 digits, and `/api/login` has no attempt limiting or lockout of its own. It relies on Supabase's built-in auth rate limits. | Add per-username throttling or lockout, and allow longer PINs or passphrases. |
-| 3 | Medium | `guard_task_update` does not protect `completed_at`, `cancelled_by`, `cancelled_at`, `cancel_reason`, `created_by`, `created_at`. An assignee can falsify these audit fields through the API. | Set them server-side in the trigger (`auth.uid()`, `now()`) or reject changes. |
-| 4 | Medium | Cash report photos: any active user can read every file and upload to any path in the bucket. A giver or receiver can also be set without the other side confirming. | Scope storage policies to the related task and its participants plus managers, and consider receiver confirmation. |
-| 5 | Low–Med | Management-only rule is enforced in the form only. The "Ata…" dropdown on a task card and the sub-item reassign dropdown list everyone, and the DB has no constraint. A Yönetim task assigned to a receptionist becomes invisible to them. | Add a DB check or trigger and filter the dropdowns. |
-| 6 | Low | `/api/users` POST is not atomic (auth user created, then profile updated; a failure leaves an orphan). Some error messages hint at configuration details. | Roll back on failure; return generic messages. |
-| 7 | Low | `next.config.js` is empty, so no security headers (CSP etc.). | Add headers. |
+| 1 | Low (settings verified) | `handle_new_user()` creates a profile for every new auth user and `profiles.active` defaults to `true`. Public sign-up is **closed** in the live Supabase project (confirmed by the owner), so this is no longer exploitable. It only matters if sign-up is ever re-enabled, or for a fresh install | Defense in depth: default new profiles to `active = false` (`/api/users` already sets `active: true`). Keep "Allow new users to sign up" off and mention it in the install steps |
+| 2 | Medium (*verify*) | `role_permissions` (v27) has RLS but **no `grant … to authenticated`**; v29 needed v30 for the same reason. If the live database got grants some other way, a fresh install from `schema.sql` would silently fall back to "view only" for everyone because `usePermissions` ignores the error | Add explicit grants (select to authenticated; insert / update / delete to authenticated, RLS limits to admin) in a new migration and in `schema.sql` |
+| 3 | Medium | Cash report photos: any active user can read every file and upload to any path in `kasa-raporlari`; giver / receiver is set by one side without confirmation | Scope storage policies to the task and its participants plus managers |
+| 4 | Medium | Guest data (names, room numbers, VIP lists) in `hotel_reservations` is readable by every active user including Trainee, Bellboy and Buggy, and the Operations page has no permission module | Decide the intended audience; add an `ops` module to `role_permissions` or restrict the table |
+| 5 | Low–Med | Lockout is also a DoS: anyone who knows a username can lock that user out for 15 minutes with 5 bad PINs. PINs are still 4–6 digits | Lock per username + IP pair, or add a short delay; allow longer PINs |
+| 6 | Low | `cancelled_by`, `cancelled_at`, `cancel_reason` and `created_by` can still be set by the client on update / insert (no stamp trigger like `completed_by`) | Stamp them in a trigger |
+| 7 | Low | Module permissions other than `gruplar` / `bilgilendirmeler` (`vardiya`, `vardiya_plani`, `gorevlerim`) are UI-only; the matrix suggests they are enforced | Enforce in RLS or relabel the matrix |
+| 8 | Low | `has_perm` returns false for a supervisor with no `role_permissions` row, `canFor` in the UI returns true | Make both agree |
+| 9 | Low | `/api/users` POST is not atomic (auth user created, then profile updated; failure leaves an orphan) | Roll back on failure |
+| 10 | Low | `next.config.js` is empty: no security headers (CSP, frame, referrer) | Add headers |
+| 11 | Low | `leave_requests`: the owner's cancel policy does not restrict `decision_note`, so an employee can write that column while withdrawing | Add the column to the `with check` or drop the grant for non-admins |
+| 12 | Info | Management-only (`mgr_only`) assignment is enforced in UI and auto-assign only; no DB check | Optional trigger |
 
-### Behaviour and product gaps
+### Product and maintainability gaps
 
-| # | Finding |
+- Staff report counts only `tasks.assignee`; sub-item work is not in the weekly numbers (the page says so). No CSV / Excel export.
+- Reminders are email only (Resend) plus in-app banners and browser notifications that work only while a tab is open. No push.
+- Permanent task delete still exists (`Görevi sil`); only the audit log keeps a trace.
+- Every realtime change reloads each client's lists. Fine for this team size.
+- `page.js` is still the largest file (tasks, forms, users, reports) even though most other screens moved to their own modules.
+- Recurrence logic exists in two places: the client inserts today's task when saving a recurring definition and the cron does the same, with `occursOn` / `dueFor` shared from `lib/util.js`.
+- **No tests**, even for the riskiest pure logic (`occursOn`, `dueFor`, `zonedIso`, `parsePlan`, `parseBeo`, `dayStats`). `lib/shiftplan.js`, `lib/hotelimport.js`, `lib/hotelstats.js` are written as pure functions and are easy to test in Node.
+- Docs and SQL drift: `README.md` only covers v2; `schema.sql` stops at v28 + v40; migrations are not idempotent and not in `supabase/migrations`; v33–v38 add and v39 removes the training module, so they should be marked superseded; `meal_notes` and `beo_no` columns on `beo_groups` look unused.
+- `vercel.json` uses a `schedules` block with `timezone` and `requestMethod` instead of the classic `crons` array (UTC only). *Verify* this is the intended Vercel feature and that the job actually runs at 07:00 Nicosia time.
+
+## 11. Open issues on GitHub (feature requests)
+
+| # | Title |
 |---|---|
-| 8 | **Shift C timing (fixed on branch `fix/gece-vardiyasi`, needs `migration_v7.sql`):** C tasks had their deadline on the shift's own date at 08:00, which is before the night shift actually starts. They now fall on the next morning. Still open: there is no catch-up if a cron run fails, so a missed day means no recurring tasks (unless created by hand). |
-| 9 | **Checklist tasks:** the parent task does not complete automatically when all items are ticked, and the card shows no progress (e.g. 3/5). |
-| 10 | **Staff report ignores sub-items:** it counts only `tasks.assignee`, so work assigned through checklist items does not appear in the weekly numbers. |
-| 11 | **Hard delete:** managers can permanently delete a task, which removes it from reports. No audit log or soft delete exists. |
-| 12 | **Reminders** are email only (Resend) plus an in-app banner; there is no push notification. |
-| 13 | **Realtime:** every change reloads each client's lists. Fine for ~15 users; revisit if the team grows. |
+| 66 | devir notları talep takip |
+| 50 | Merging other apps |
+| 41 | onboarding |
+| 39 | görev saatleri |
+| 27 | rezervasyon modulu |
+| 25 | paperless control check |
+| 24 | wiki knowledge base |
 
-### Maintainability
+## 12. Suggested roadmap
 
-- `page.js` is a 702-line monolith holding every screen and form.
-- Recurrence and due-time logic is duplicated: the client inserts today's task itself when saving a recurring definition, and the cron does the same.
-- `+03:00` is hard-coded in several places.
-- No tests, even for `occursOn` and `dueFor`, which are the riskiest pure logic.
-- Docs and SQL are drifting: the README only covers v2; `schema.sql` is headed "v1 + v2 + v3" but contains v6; there is no `migration_v4` file (realtime lives in `schema.sql`); migrations are not idempotent and not in `supabase/migrations`.
+**Phase 0 — Harden (small, do first):** findings 2–4 and 6 (finding 1 is mitigated by the closed sign-up setting), plus a clean README and the env-var list.
 
-## 11. Suggested roadmap
+**Phase 1 — Reliability:** unit tests for `lib/util.js`, `lib/shiftplan.js`, `lib/hotelstats.js`; consolidate migrations into ordered, idempotent files; refresh `schema.sql` through v40; verify the cron schedule.
 
-**Phase 0 — Harden (small, do first):** findings 1–5, plus the full env-var list in the README.
+**Phase 2 — Product:** items from the open issues (#66, #41, #39), per-item numbers in the staff report with CSV export, push or WhatsApp reminders, receiver confirmation for cash handover.
 
-**Phase 1 — Reliability:** cron catch-up after a failed run (8), soft delete and audit log (3, 11), a single clean README, ordered migrations, unit tests for `lib/util.js`.
+**Phase 3 — Maintainability:** split `page.js` further, move shared task-generation logic to one place, TypeScript, ESLint and CI, a few end-to-end tests of the main flows.
 
-**Phase 2 — Product:** checklist progress and auto-complete (9), per-item numbers in the report and CSV/Excel export (10), receiver confirmation for cash handover (4), reminders beyond email (12), a UI for categories.
+## 13. Questions to settle
 
-**Phase 3 — Maintainability:** split `page.js` into components, move shared task-generation logic to one place, move to TypeScript, add ESLint and CI, add a few end-to-end tests of the main flows.
-
-## 12. Questions to settle at project start
-
-1. Do you continue in this repo, or start a new repo and reuse the design?
-2. Which Supabase and Vercel projects are live, and are public sign-ups already disabled?
-3. Who reads the weekly report, and does it need an Excel/PDF export?
-4. Should reminders go beyond email (push, WhatsApp, etc.)?
-5. Is Turkish-only fine, or is a second UI language needed?
+1. Should the Operations board be visible to every group (finding 4)?
+2. Who reads the weekly staff report, and does it need an Excel / PDF export?
+3. Should reminders go beyond email?
+4. Which of the open issues is next (#41 onboarding, #66, #39)?
