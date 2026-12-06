@@ -9,8 +9,23 @@ import { Icon, Segmented, Loading, LoadError, Empty, DateInput } from './ui';
 const VENUES = ['Fogo', 'Boulvard', 'Skyline'];
 const PAGE = 1000; // Supabase tek istekte en çok bu kadar satır döndürür
 
-const wx = c => c === 0 ? ['☀️', 'Açık'] : c <= 2 ? ['⛅', 'Parçalı bulutlu'] : c === 3 ? ['☁️', 'Kapalı'] : c <= 48 ? ['🌫️', 'Sisli']
-  : c <= 57 ? ['🌦️', 'Çise'] : c <= 67 ? ['🌧️', 'Yağmurlu'] : c <= 77 ? ['❄️', 'Karlı'] : c <= 82 ? ['🌧️', 'Sağanak'] : c <= 86 ? ['❄️', 'Kar sağanağı'] : ['⛈️', 'Gök gürültülü'];
+const wx = c => c === 0 ? ['sun', 'Açık'] : c <= 2 ? ['partly', 'Parçalı bulutlu'] : c === 3 ? ['cloud', 'Kapalı'] : c <= 48 ? ['fog', 'Sisli']
+  : c <= 57 ? ['rain', 'Çise'] : c <= 67 ? ['rain', 'Yağmurlu'] : c <= 77 ? ['snow', 'Karlı'] : c <= 82 ? ['rain', 'Sağanak'] : c <= 86 ? ['snow', 'Kar sağanağı'] : ['storm', 'Gök gürültülü'];
+
+/* Hava durumu simgeleri: işletim sisteminden bağımsız, diğer çizgi simgelerle aynı dilde */
+const CLOUD = 'M7 14h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.2 6.5 3.8 3.8 0 0 0 7 14z';
+const WX_ICONS = {
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2.5v2 M12 19.5v2 M2.5 12h2 M19.5 12h2 M5.3 5.3l1.4 1.4 M17.3 17.3l1.4 1.4 M5.3 18.7l1.4-1.4 M17.3 6.7l1.4-1.4',
+  partly: 'M8.5 4.5v1.5 M3.8 6.4l1.1 1.1 M2.5 11h1.5 M13.2 6.4l-1.1 1.1 M8.5 7.5a3 3 0 0 0-2.6 4.5 M8.5 20h9a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 8.2 12.5 3.8 3.8 0 0 0 8.5 20z',
+  cloud: 'M7 19h10a3.5 3.5 0 0 0 .5-6.96A5 5 0 0 0 7.2 11.5 3.8 3.8 0 0 0 7 19z',
+  fog: 'M4 8h16 M3 12h18 M6 16h12 M9 20h6',
+  rain: CLOUD + ' M8 17.5l-1 2.5 M12 17.5l-1 2.5 M16 17.5l-1 2.5',
+  snow: CLOUD + ' M8 18h.01 M12 18h.01 M16 18h.01 M10 21h.01 M14 21h.01',
+  storm: CLOUD + ' M12.5 14.5l-2.5 3.5h4l-2.5 3.5',
+};
+const WxIcon = ({ kind, size = 44 }) => (
+  <svg className="ic" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={kind === 'snow' ? 2.5 : 1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={WX_ICONS[kind]} /></svg>
+);
 
 function useWeather() {
   const [w, setW] = useState(null); // null: loading, false: failed
@@ -33,10 +48,10 @@ function Weather() {
   return (
     <div className="ops-wx">
       <h2>Hava · Trikomo</h2>
-      <div className="ops-wx-now"><span className="ops-wx-ic" aria-hidden="true">{ic}</span><b className="ops-big">{r(w.current.temperature_2m)}°</b></div>
+      <div className="ops-wx-now"><span className="ops-wx-ic"><WxIcon kind={ic} /></span><b className="ops-big">{r(w.current.temperature_2m)}°</b></div>
       <span>{txt}</span>
       <span className="meta">En yüksek {r(d.temperature_2m_max[0])}° · en düşük {r(d.temperature_2m_min[0])}°</span>
-      <span className="meta ops-wx-next">Yarın: {ic2} {txt2} · {r(d.temperature_2m_max[1])}° / {r(d.temperature_2m_min[1])}°</span>
+      <span className="meta ops-wx-next">Yarın: <WxIcon kind={ic2} size={16} /> {txt2} · {r(d.temperature_2m_max[1])}° / {r(d.temperature_2m_min[1])}°</span>
       <a className="ops-wx-src" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Veri: Open-Meteo (CC BY 4.0)</a>
     </div>
   );
@@ -172,15 +187,14 @@ function Board({ d, date, isAdmin }) {
     {!s && <NoList isAdmin={isAdmin} />}
     <div className="ops-top">
       {s && (
-        <section className="card ops-score">
-          <h2>Yoğunluk skoru</h2>
-          <p><b className="ops-big">{s.score}</b> <span className="meta">/ 100</span></p>
-          <span className={`badge ${tone(s.score)}`}>{s.level}</span>
-          <p className="meta">Giriş %45 · Çıkış %25 · Doluluk %20 · Özel %10</p>
-        </section>
-      )}
-      {s && (
         <section className="card ops-flow">
+          <div className="ops-score">
+            <div>
+              <h2>Yoğunluk skoru</h2>
+              <p className="meta">Giriş %45 · Çıkış %25 · Doluluk %20 · Özel %10</p>
+            </div>
+            <div className="ops-score-val"><b className="ops-big">{s.score}</b><span className="meta">/ 100</span><span className={`badge ${tone(s.score)}`}>{s.level}</span></div>
+          </div>
           <h2>Doluluk ve hareket</h2>
           <div className="ops-two">
             <Move title="Giriş" tone="is-in" m={s.arrivals} />
@@ -193,14 +207,14 @@ function Board({ d, date, isAdmin }) {
           </div>
         </section>
       )}
-      <section className="card ops-duty">
-        <div>
+      <div className="ops-side">
+        <section className="card ops-duty">
           <h2>Nöbetçi müdür</h2>
           {duty ? <><b className="ops-name">{duty.full_name}</b><span className="meta">{duty.title}</span>{duty.phone && <a href={`tel:${duty.phone.replace(/\s/g, '')}`}>{duty.phone}</a>}</> : <span className="meta">Bu gün için kayıt yok.</span>}
-          {dutyNext && <span className="meta ops-next">Ertesi gün: {dutyNext.full_name}</span>}
-        </div>
-        <Weather />
-      </section>
+          {dutyNext && <span className="meta">Ertesi gün: {dutyNext.full_name}</span>}
+        </section>
+        <section className="card"><Weather /></section>
+      </div>
     </div>
     <div className="ops-grid">
       {s && (
@@ -231,7 +245,7 @@ function Board({ d, date, isAdmin }) {
             return (
               <div key={v} className="ops-event">
                 <b>{v}</b>
-                {list.length ? list.map(e => <div key={e.id}>{e.start_time?.slice(0, 5) || '—'} · {e.title} <span className="meta">{e.kind}</span></div>) : <div className="meta">Etkinlik yok</div>}
+                {list.length ? list.map(e => <div key={e.id}>{e.start_time?.slice(0, 5) || '—'} · {e.title}{e.kind && lower(e.title).includes(lower(e.kind)) ? null : <span className="meta"> {e.kind}</span>}</div>) : <div className="meta">Etkinlik yok</div>}
               </div>
             );
           })}
@@ -242,6 +256,7 @@ function Board({ d, date, isAdmin }) {
   </>);
 }
 
+const lower = s => String(s || '').toLocaleLowerCase('tr');
 const ddmm = s => `${s.slice(8)}/${s.slice(5, 7)}`;
 const Stat = ({ label, value }) => <div><span className="meta">{label}</span><b className="ops-num">{value}</b></div>;
 
