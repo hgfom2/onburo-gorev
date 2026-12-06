@@ -29,6 +29,7 @@ const autoDue = (shift, tomorrow) => {
 };
 const nameOf = p => p.full_name || p.username;
 const lower = s => String(s || '').toLocaleLowerCase('tr');
+const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).map((w, i, a) => (i === 0 || i === a.length - 1 ? w[0] : '')).join('').toLocaleUpperCase('tr').slice(0, 2);
 const goto = k => { window.location.hash = k; };
 const groupName = p => GROUPS[p.user_group]?.label || GROUPS[p.role]?.label || p.role;
 const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -108,7 +109,6 @@ function PageHead({ page, title, sub, children }) {
   return (
     <div className="pagehead">
       <div>
-        <div className="eyebrow">{PAGES[page].group}</div>
         <h1>{title || PAGES[page].label}</h1>
         {sub && <p className="meta">{sub}</p>}
       </div>
@@ -141,7 +141,7 @@ function Login() {
   return (
     <main className="centered">
       <form className="login" onSubmit={go}>
-        <span className="logo lg" aria-hidden="true">◆</span>
+        <span className="logo lg" aria-hidden="true">GS</span>
         <h1>Önbüro Görevler</h1>
         <p className="meta">Grand Sapphire</p>
         {mode === 'pin' ? (<>
@@ -205,10 +205,13 @@ function Task({ t, c, who, showCat, inShift, fold }) {
           {showCat && cat && <span className="meta"><span className="dot" style={{ background: catColor(c.catList, cat.id) }} />{cat.name}</span>}
           {hasItems && !fold && <span className="meta progress-text">{items.length - left}/{items.length} madde</span>}
           {c.isMgr && !cancelled ? (
-            <select className={`assign ${!t.assignee && !hasItems ? 'is-empty' : ''}`} value={t.assignee || ''} onChange={e => c.assign(t, e.target.value, c.patch)} aria-label={`Sorumlu: ${t.title}`}>
-              <option value="" disabled>{hasItems ? 'Ana sorumlu yok' : 'Kişi ata…'}</option>
-              {choices.map(p => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
-            </select>
+            <span className="assign-chip">
+              {t.assignee && c.names[t.assignee] && <span className="avatar" aria-hidden="true">{initials(c.names[t.assignee])}</span>}
+              <select className={`assign ${!t.assignee && !hasItems ? 'is-empty' : ''} ${t.assignee ? 'has-avatar' : ''}`} value={t.assignee || ''} onChange={e => c.assign(t, e.target.value, c.patch)} aria-label={`Sorumlu: ${t.title}`}>
+                <option value="" disabled>{hasItems ? 'Ana sorumlu yok' : 'Kişi ata…'}</option>
+                {choices.map(p => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
+              </select>
+            </span>
           ) : who && (t.assignee || !hasItems) && <span className="meta">{c.names[t.assignee] || 'Atanmamış'}</span>}
         </div>
         {t.status === 'done' && t.completed_at && (
@@ -260,7 +263,7 @@ function FoldGroup({ title, color, list, force, children }) {
   return (
     <div className="grp">
       <h3 className="grph">
-        <button type="button" className="foldbtn" style={{ background: color, color: color === '#e0a800' ? '#101828' : '#fff' }} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button type="button" className="foldbtn" style={{ '--cat': color }} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'down' : 'right'} size={16} />{title}
           <span className="count-quiet">{done}/{active.length}</span>
           {late > 0 && <span className="badge is-late">{late} gecikti</span>}

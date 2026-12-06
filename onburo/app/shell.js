@@ -69,12 +69,12 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
     <div className="shell">
       <a className="skip" href="#icerik" onClick={e => { e.preventDefault(); document.getElementById('icerik').focus(); }}>İçeriğe geç</a>
       <aside className="sidebar">
-        <div className="brand"><span className="logo" aria-hidden="true">◆</span><div><b>Grand Sapphire</b><span>Önbüro Görevler</span></div></div>
+        <div className="brand"><span className="logo" aria-hidden="true">GS</span><div><b>Grand Sapphire</b><span>Önbüro Görevler</span></div></div>
         <nav aria-label="Ana menü">{sections}</nav>
         {user}
       </aside>
       <header className="topbar">
-        <span className="logo" aria-hidden="true">◆</span>
+        <span className="logo" aria-hidden="true">GS</span>
         <div><b>Grand Sapphire</b><span>{userName}</span></div>
       </header>
       <main id="icerik" tabIndex={-1}>{children}</main>
