@@ -1,6 +1,6 @@
 # Önbüro Görevler v2 — Güncelleme adımları
 
-## 1) Veritabanı (Supabase → SQL Editor)
+## 1) Veritabanı (Supabase → SQL Editor)   
 `supabase/migration_v2.sql` dosyasının içeriğini yapıştırıp **bir kez** çalıştırın.
 (Yeni alanlar eklenir, "Kasa ve Fatura" kategorisi kaldırılır; o kategorideki görevler "Operasyon"a taşınır.)
 
