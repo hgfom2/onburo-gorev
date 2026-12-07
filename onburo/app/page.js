@@ -15,6 +15,7 @@ import { NotifyPrompt, notifyAssigned } from './notify';
 import { SettingsScreen } from './settings';
 import { useAccountPrefs, useAutoLogout } from '../lib/prefs';
 import { TASK_SELECT, itemsOf, cashOf, ItemsList, ItemsEditor, CashInfo, CashForm } from './checklist';
+import { BulkUsers } from './bulkusers';
 import { Shell, PAGES, allowed, useHashPage } from './shell';
 import { Icon, Modal, Menu, Field, Segmented, SearchBox, Msg, Loading, LoadError, Empty, Toasts, AskHost, toast, ask, errText, useModalClean, DateInput, TimeInput } from './ui';
 
@@ -1109,7 +1110,7 @@ const userRules = 'Küçük harf (a-z), rakam, nokta, tire, alt çizgi; 3-30 kar
 const onlyDigits = v => v.replace(/\D/g, '');
 
 function Users({ c }) {
-  const [ed, setEd] = useState(null); const [adding, setAdding] = useState(false);
+  const [ed, setEd] = useState(null); const [adding, setAdding] = useState(false); const [bulk, setBulk] = useState(false);
   const [contacts, setContacts] = useState(null); const [contactErr, setContactErr] = useState('');
   const [find, setFind] = useState('');
   const { apply, th, sort, setSort } = useSort('name');
@@ -1135,6 +1136,7 @@ function Users({ c }) {
     (p, k) => (k === 'name' ? nameOf(p) || '' : k === 'username' ? p.username || '' : k === 'role' ? groupName(p) : p.active ? 'Aktif' : 'Pasif'));
   return (<>
     <PageHead page="users" sub={`${c.people.filter(p => p.active).length} aktif kullanıcı`}>
+      <button type="button" className="btn ghost" onClick={() => setBulk(true)}>Toplu ekle</button>
       <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="manage" size={16} />Yeni kullanıcı</button>
     </PageHead>
     {contactErr && <div className="notice is-warn" role="alert">Hatırlatma e-postaları yüklenemedi: {contactErr}</div>}
@@ -1159,6 +1161,11 @@ function Users({ c }) {
     {adding && (
       <Modal title="Yeni kullanıcı ekle" onClose={() => setAdding(false)}>
         <NewUser call={call} onCancel={() => setAdding(false)} onDone={() => { setAdding(false); toast('Kullanıcı eklendi.'); c.reloadPeople(); }} />
+      </Modal>
+    )}
+    {bulk && (
+      <Modal title="Toplu kullanıcı ekle" onClose={() => setBulk(false)}>
+        <BulkUsers people={c.people} call={call} onAdded={c.reloadPeople} onClose={() => setBulk(false)} />
       </Modal>
     )}
     {ed && (
