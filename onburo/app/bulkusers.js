@@ -26,7 +26,7 @@ export function BulkUsers({ people, call, onAdded, onClose }) {
   const run = async () => {
     setBusy(true);
     for (const r of valid) {
-      if (!alive.current) return; // pencere kapatıldıysa dur
+      if (!alive.current) return; // pencere kapatıldıysa durur
       const err = await call('POST', { full_name: r.full_name, username: r.username, pin: r.pin, group: r.user_group });
       setRows(list => list.map(x => (x.no === r.no ? { ...x, ok: !err, error: err || '' } : x)));
     }
