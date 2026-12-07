@@ -31,13 +31,16 @@ function groupsOf(all, date) {
   const mice = all.filter(r => market(r) === 'MICE');
   const masters = mice.filter(r => !r.rooms && r.voucher?.includes('//'))
     .map(r => ({ ...r, name: r.voucher.split('//')[1].trim() }));
+  const norm = v => (v || '').toString().trim().toLocaleLowerCase('tr');
+  const vname = v => (v?.includes('//') ? v.split('//')[1].trim() : '');
   const gap = (a, b) => Math.abs(Date.parse(a) - Date.parse(b));
   const out = new Map();
   for (const r of mice.filter(x => x.rooms && x.arrival <= date && x.departure >= date)) {
-    const m = masters.filter(x => x.agency === r.agency && x.arrival <= r.departure && x.departure >= r.arrival)
+    const m = masters.filter(x => norm(x.agency) === norm(r.agency) && x.arrival <= r.departure && x.departure >= r.arrival)
       .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
-    const key = `${r.agency}|${m?.name || ''}`;
-    const g = out.get(key) || { key, agency: r.agency, name: m?.name || '—', arrival: m?.arrival || r.arrival, departure: m?.departure || r.departure, list: [] };
+    const nm = m?.name || vname(r.voucher);
+    const key = `${r.agency}|${nm}`;
+    const g = out.get(key) || { key, agency: r.agency, name: nm || '—', arrival: m?.arrival || r.arrival, departure: m?.departure || r.departure, list: [] };
     if (!m) { if (r.arrival < g.arrival) g.arrival = r.arrival; if (r.departure > g.departure) g.departure = r.departure; }
     g.list.push(r); out.set(key, g);
   }
