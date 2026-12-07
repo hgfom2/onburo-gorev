@@ -74,15 +74,16 @@ function useWeek(ws, ver) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const [rz, du, ev, vr] = await Promise.all([
+      const [rz, du, ev, vr, gd] = await Promise.all([
         allReservations(ws),
         supabase.from('duty_managers').select('*').gte('duty_date', ws).lte('duty_date', addDays(ws, 7)),
         supabase.from('hotel_events').select('*').gte('event_date', ws).lte('event_date', addDays(ws, 7)).order('start_time'),
-        supabase.from('hotel_vip_rules').select('*')
+        supabase.from('hotel_vip_rules').select('*'),
+        supabase.from('beo_groups').select('name, agency, arrival, departure, status').lte('arrival', addDays(ws, 7)).gte('departure', ws)
       ]);
       if (!live) return;
-      const error = rz.error || du.error || ev.error || vr.error;
-      setS(error ? { loading: false, error } : { loading: false, ws, rows: rz.data, duty: du.data, events: ev.data, rules: vr.data });
+      const error = rz.error || du.error || ev.error || vr.error || gd.error;
+      setS(error ? { loading: false, error } : { loading: false, ws, rows: rz.data, duty: du.data, events: ev.data, rules: vr.data, groupDefs: gd.data });
     })();
     return () => { live = false; };
   }, [ws, ver, attempt]);
@@ -129,7 +130,7 @@ function Week({ d, ws, isAdmin, onDay }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = addDays(ws, i);
     const events = d.events.filter(e => e.event_date === date);
-    return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length, d.rules) };
+    return { date, events, duty: d.duty.find(x => x.duty_date === date), s: dayStats(d.rows, date, events.length, d.rules, d.groupDefs) };
   });
   // Groups arriving this week (shown when a day has no group)
   const weekArrivals = [...new Map(days.flatMap(x => x.s.groups)
@@ -180,7 +181,7 @@ function Board({ d, date, isAdmin }) {
   const tomorrow = addDays(date, 1);
   const events = d.events.filter(e => e.event_date === date);
   const next = d.events.filter(e => e.event_date === tomorrow);
-  const s = d.rows.length ? dayStats(d.rows, date, events.length, d.rules) : null;
+  const s = d.rows.length ? dayStats(d.rows, date, events.length, d.rules, d.groupDefs) : null;
   const duty = d.duty.find(x => x.duty_date === date);
   const dutyNext = d.duty.find(x => x.duty_date === tomorrow);
   return (<>
