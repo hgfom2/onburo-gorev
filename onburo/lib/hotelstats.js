@@ -1,5 +1,6 @@
 /* Operasyon panosu hesapları. Saf fonksiyonlar. */
 import { normName } from './shiftplan';
+import { beoKey } from './beo';
 
 export const CAPACITY = 450;
 
@@ -26,8 +27,8 @@ export function densityScore({ arrivals, departures, occupied, special, events }
   return { score, level };
 }
 
-/* Grup adları listedeki 0 odalı toplu kayıtların voucher'ından gelir: "1-4 ARALIK 2026 // TARIM // ..." */
-function groupsOf(all, date) {
+/* Grup adı önce Gruplar ekranındaki kayıttan (acente + tarih eşleşmesi), yoksa listedeki 0 odalı toplu kaydın voucher'ından gelir: "1-4 ARALIK 2026 // TARIM // ..." */
+function groupsOf(all, date, defs = []) {
   const mice = all.filter(r => market(r) === 'MICE');
   const masters = mice.filter(r => !r.rooms && r.voucher?.includes('//'))
     .map(r => ({ ...r, name: r.voucher.split('//')[1].trim() }));
@@ -38,7 +39,9 @@ function groupsOf(all, date) {
   for (const r of mice.filter(x => x.rooms && x.arrival <= date && x.departure >= date)) {
     const m = masters.filter(x => norm(x.agency) === norm(r.agency) && x.arrival <= r.departure && x.departure >= r.arrival)
       .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
-    const nm = m?.name || vname(r.voucher);
+    const def = defs.filter(x => x.status !== 'cancelled' && x.agency && beoKey(x.agency) === beoKey(r.agency) && x.arrival <= r.departure && x.departure >= r.arrival)
+      .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
+    const nm = def?.name || m?.name || vname(r.voucher);
     const key = `${r.agency}|${nm}`;
     const g = out.get(key) || { key, agency: r.agency, name: nm || '—', arrival: m?.arrival || r.arrival, departure: m?.departure || r.departure, list: [] };
     if (!m) { if (r.arrival < g.arrival) g.arrival = r.arrival; if (r.departure > g.departure) g.departure = r.departure; }
@@ -47,7 +50,7 @@ function groupsOf(all, date) {
   return [...out.values()].map(({ list, ...g }) => ({ ...g, ...sum(list), status: status(g, date) })).sort((a, b) => b.rooms - a.rooms);
 }
 
-export function dayStats(all, date, eventCount = 0, rules = []) {
+export function dayStats(all, date, eventCount = 0, rules = [], groupDefs = []) {
   const isVip = r => !isHoneymoon(r) && rules.some(x => vipMatch(r, x));
   const rows = all.filter(r => r.rooms > 0);
   const arr = rows.filter(r => r.arrival === date);
@@ -68,7 +71,7 @@ export function dayStats(all, date, eventCount = 0, rules = []) {
     departures: { ...sum(dep), split: split(dep, moves, moveSeg) },
     occupied, occupancy: Math.round(occupied.rooms * 100 / CAPACITY),
     segments: split(occ, ['Otel', 'Casino', 'Comp', 'House Use'], endSeg),
-    vip, honeymoon, groups: groupsOf(all, date),
+    vip, honeymoon, groups: groupsOf(all, date, groupDefs),
     ...densityScore({ arrivals: sum(arr).rooms, departures: sum(dep).rooms, occupied: occupied.rooms, special: vip.rooms + honeymoon.rooms, events: eventCount })
   };
 }
