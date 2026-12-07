@@ -1136,7 +1136,7 @@ function Users({ c }) {
     (p, k) => (k === 'name' ? nameOf(p) || '' : k === 'username' ? p.username || '' : k === 'role' ? groupName(p) : p.active ? 'Aktif' : 'Pasif'));
   return (<>
     <PageHead page="users" sub={`${c.people.filter(p => p.active).length} aktif kullanıcı`}>
-      <button type="button" className="btn ghost" onClick={() => setBulk(true)}>Toplu ekle</button>
+      <button type="button" className="btn ghost" onClick={() => setBulk(true)}>Toplu Kullanıcı ekle</button>
       <button type="button" className="btn" onClick={() => setAdding(true)}><Icon name="manage" size={16} />Yeni kullanıcı</button>
     </PageHead>
     {contactErr && <div className="notice is-warn" role="alert">Hatırlatma e-postaları yüklenemedi: {contactErr}</div>}
