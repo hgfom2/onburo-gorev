@@ -6,7 +6,7 @@ Hotel front-office task app (Grand Sapphire, Cyprus). Next.js 14 App Router + pl
 
 - Read only the file you need. Use the map below, then `grep -n` for a function name. Do not read whole files "to get context".
 - **Never open:** `onburo/app/globals.css` (unless styling), `migration_v36.sql`, `migration_v37.sql` (huge training seed, module was dropped in v39), `schema.sql` (unless changing the database).
-- `app/page.js` is large. Find the component with grep (`function Task`, `function Manage`, `function TaskForm`, `function Users`…), then view only that range.
+- Task screens are split by feature (see the map). Find a component with grep, then view only that range.
 - Plain JavaScript, no TypeScript. No linter or CI; the only test is `node --test test/presence.test.mjs` (in `onburo`). Verify with `npm run build` only when asked or when touching build-sensitive code (imports, `'use client'`, routes).
 - Do not add dependencies without asking. Do not reformat files you are not changing. Keep answers short.
 - Never run SQL against the live database or push to `main` without being asked. Migrations are applied by hand in the Supabase SQL Editor.
@@ -25,7 +25,14 @@ Env (Vercel / `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_A
 
 | File | Owns |
 |---|---|
-| `app/page.js` | login, `Main` state (`c` context object), `Task` card, Mine, ShiftView, Requests, Unassigned, Report, Manage, TaskForm, CancelForm, NotesPanel, PresetForm, Users |
+| `app/page.js` | `Main` state (`c` context object), `App` |
+| `app/login.js` | login screen |
+| `app/common.js` | shared constants and small helpers (shifts, categories, names, sorting) |
+| `app/data.js` | `useLoad`, `useTaskScreen`, `fetchAll`, `Loaded`, `PageHead` |
+| `app/task.js` | `Task` card and task grouping |
+| `app/views.js` | Mine, ShiftView, Requests, Unassigned |
+| `app/taskform.js` | TaskForm, CancelForm, NotesPanel, PresetForm |
+| `app/report.js` · `manage.js` · `users.js` | Report · Manage · Users |
 | `app/shell.js` | `PAGES` map (add new pages here), sidebar / bottom bar, hash routing |
 | `app/ui.js` | `Icon`, `Modal`, `ask()`, `toast()`, `Menu`, `Field`, `DateInput`, `TimeInput`, `Segmented`, `SearchBox`, `Loading`, `LoadError`, `Empty`, `Msg`, `errText` |
 | `app/checklist.js` | sub-items list / editor, cash handover form, `TASK_SELECT` |
@@ -39,7 +46,7 @@ Env (Vercel / `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_A
 ## Code conventions
 
 - Files that use hooks start with `'use client'`. Screens receive `c` (context: `me`, `isMgr`, `isAdmin`, `can(module, act)`, `names`, `people`, `catList`, `ver`, `bump`, `patch`, `edit`…) and `Head` (page header) as props.
-- Loading data: `useLoad` / `useTaskScreen` in `page.js`; `fetchAll()` for lists that can exceed 1000 rows. Reload on `c.ver` (live updates bump it). Call `c.bump()` after writes.
+- Loading data: `useLoad` / `useTaskScreen` in `data.js`; `fetchAll()` for lists that can exceed 1000 rows. Reload on `c.ver` (live updates bump it). Call `c.bump()` after writes.
 - UI feedback: `toast()` for results, `ask()` instead of `confirm()` / `prompt()`, `Modal` for dialogs (`useModalClean()` after saving), `errText(error)` for messages, `Msg` for inline errors.
 - Forms: `Field` wraps one input and wires label / hint. Use `DateInput` / `TimeInput`, not native pickers.
 - Styling: CSS variables in `globals.css`, existing class names (`btn`, `btn ghost`, `card`, `badge`, `notice`, `pills`, …). Support dark theme by using variables, not hex colors.
