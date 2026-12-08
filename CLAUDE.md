@@ -7,7 +7,7 @@ Hotel front-office task app (Grand Sapphire, Cyprus). Next.js 14 App Router + pl
 - Read only the file you need. Use the map below, then `grep -n` for a function name. Do not read whole files "to get context".
 - **Never open:** `onburo/app/globals.css` (unless styling), `migration_v36.sql`, `migration_v37.sql` (huge training seed, module was dropped in v39), `schema.sql` (unless changing the database).
 - `app/page.js` is large. Find the component with grep (`function Task`, `function Manage`, `function TaskForm`, `function Users`…), then view only that range.
-- Plain JavaScript, no TypeScript. No tests, linter or CI exist. Verify with `npm run build` only when asked or when touching build-sensitive code (imports, `'use client'`, routes).
+- Plain JavaScript, no TypeScript. No linter or CI; the only test is `node --test test/presence.test.mjs` (in `onburo`). Verify with `npm run build` only when asked or when touching build-sensitive code (imports, `'use client'`, routes).
 - Do not add dependencies without asking. Do not reformat files you are not changing. Keep answers short.
 - Never run SQL against the live database or push to `main` without being asked. Migrations are applied by hand in the Supabase SQL Editor.
 
@@ -29,12 +29,12 @@ Env (Vercel / `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_A
 | `app/shell.js` | `PAGES` map (add new pages here), sidebar / bottom bar, hash routing |
 | `app/ui.js` | `Icon`, `Modal`, `ask()`, `toast()`, `Menu`, `Field`, `DateInput`, `TimeInput`, `Segmented`, `SearchBox`, `Loading`, `LoadError`, `Empty`, `Msg`, `errText` |
 | `app/checklist.js` | sub-items list / editor, cash handover form, `TASK_SELECT` |
-| `app/groups.js` · `plan.js` · `leave.js` · `ops.js` · `setup.js` · `announce.js` · `handover.js` · `audit.js` · `settings.js` · `perms.js` · `roles.js` · `notify.js` | one screen or feature each |
+| `app/groups.js` · `plan.js` · `leave.js` · `ops.js` · `setup.js` · `announce.js` · `handover.js` · `audit.js` · `usage.js` · `settings.js` · `perms.js` · `roles.js` · `notify.js` | one screen or feature each |
 | `app/api/login`, `users`, `me`, `cron`, `kur` | server routes (service role only here) |
 | `lib/util.js` | time zone, `occursOn`, `dueFor`, `zonedIso`, `GROUPS`, `LEVELS`, `powerOf`, `canTake` |
-| `lib/shiftplan.js`, `hotelimport.js`, `hotelstats.js`, `beo.js` | pure parsers / calculators (testable in Node) |
+| `lib/presence.js`, `shiftplan.js`, `hotelimport.js`, `hotelstats.js`, `beo.js` | pure parsers / calculators (testable in Node) |
 | `lib/prefs.js`, `supabase.js`, `nostore.js`, `image.js` | prefs, client, server fetch, JPEG compression |
-| `supabase/migration_vN.sql`, `schema.sql` | database (latest: v40) |
+| `supabase/migration_vN.sql`, `schema.sql` | database (latest: v42) |
 
 ## Code conventions
 
@@ -53,7 +53,7 @@ Env (Vercel / `.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_A
 
 ## Database rules
 
-- Every change = new `supabase/migration_vN.sql` (next is **v41**) **and** the same SQL added to `schema.sql` (it currently stops at v28 + v40; v29–v32 are separate files, v33–v38 are superseded by v39).
+- Every change = new `supabase/migration_vN.sql` (next is **v43**) **and** the same SQL added to `schema.sql` (it currently stops at v28 + v40 + v42; v29–v32 are separate files, v33–v38 are superseded by v39).
 - New table checklist: `enable row level security`, policies, **explicit `grant … to authenticated` / `service_role`** (this project does not auto-grant; v27 missed it and v29 needed v30), realtime `alter publication` if the UI listens, audit trigger if changes matter.
 - Functions: `security definer set search_path = public`, `revoke execute … from public, anon` (and `authenticated` for trigger functions), then grant what the client needs.
 - BEFORE triggers run in **alphabetical order**: `tasks_check_assignee` < `tasks_flag_auto` < `tasks_guard` < `tasks_guard_others` < `tasks_stamp`. Pick names with that in mind.

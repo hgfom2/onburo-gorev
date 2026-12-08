@@ -20,6 +20,7 @@ export const PAGES = {
   setup: { label: 'Weekly Setup', group: 'Planlama', need: 'admin' },
   users: { label: 'Kullanıcılar', group: 'Sistem', need: 'admin' },
   audit: { label: 'Denetim', group: 'Sistem', need: 'mgr' },
+  usage: { label: 'Kullanım takibi', group: 'Sistem', need: 'mgr' },
   roles: { label: 'Rol yetkileri', group: 'Sistem', need: 'admin' },
   settings: { label: 'Ayarlarım', group: 'Sistem' },
 };
