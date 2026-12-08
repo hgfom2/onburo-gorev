@@ -245,7 +245,7 @@ function WeekView({ d, ws, dept, byStaff, today, myId, isMgr, leaves }) {
                 <th className="sticky" scope="row">{s.full_name}<small>{s.title}</small>{!s.active && <small> · ayrıldı</small>}</th>
                 {dates.map(x => { const r = byStaff[s.id]?.[x]; return (
                   <td key={x} className={x === today ? 'is-today' : ''}>
-                    {r ? <><Chip r={r} types={d.types} absences={d.absences} />{r.block && <small>{r.block}</small>}{r.uncertain && <small>?</small>}</> : null}
+                    {r ? <><Chip r={r} types={d.types} absences={d.absences} />{r.block && <small>{r.block} Blok</small>}{r.uncertain && <small>?</small>}</> : null}
                     {asked(s, x) && <small className={`badge ${asked(s, x).status === 'pending' ? 'is-new' : 'is-ok'}`} title={asked(s, x).status === 'pending' ? 'Bekleyen talep' : 'Onaylı talep'}>{asked(s, x).code}{asked(s, x).status === 'pending' ? ' ?' : ' ✓'}</small>}
                   </td>); })}
               </tr>
