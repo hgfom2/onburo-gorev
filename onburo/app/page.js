@@ -1191,7 +1191,7 @@ function NewUser({ call, onDone, onCancel }) {
   const [f, setF] = useState({ full_name: '', username: '', pin: '', user_group: 'receptionist', power: 3, notify_email: '' });
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const add = async e => { e.preventDefault(); setMsg(''); setBusy(true);
-    const err = await call('POST', f); setBusy(false); if (err) setMsg(err); else onDone(); };
+    const err = await call('POST', { ...f, group: f.user_group }); setBusy(false); if (err) setMsg(err); else onDone(); };
   return (
     <form onSubmit={add}>
       <div className="grid">
