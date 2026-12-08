@@ -7,6 +7,7 @@ import { todayStr, opDayStr, addDays, monday, SHIFT_END, NIGHT_END, dateOf, shif
 import { GroupsScreen } from './groups';
 import { HandoverScreen, HandoverBanner, nowShift } from './handover';
 import { AuditScreen } from './audit';
+import { UsageScreen, usePresence } from './usage';
 import { PlanScreen } from './plan';
 import { SetupScreen } from './setup';
 import { OpsScreen } from './ops';
@@ -353,6 +354,7 @@ function Main() {
   const isAdmin = !!view && view.active && view.role === 'admin';
   const [permRows, reloadPerms] = usePermissions(me?.active ? me.id : null, ver);
   const can = canFor(permRows, view);
+  usePresence(session && me?.active && !pv ? me.id : null); // kullanım takibi: önizlemede kayıt bırakılmaz
   const startPreview = p => { setReadOnly(true); setEditing(null); setPreview(p); goto('mine'); };
   const stopPreview = () => { setReadOnly(false); setEditing(null); setPreview(null); goto('roles'); };
 
@@ -463,6 +465,7 @@ function Main() {
         {page === 'settings' && (pv ? <><PageHead page="settings" /><Empty title="Ayarlar kişiseldir">Bu sayfa önizlemede gösterilmez.</Empty></> : <SettingsScreen account={account} Head={PageHead} />)}
         {page === 'roles' && <RolesScreen c={c} Head={PageHead} onStart={startPreview} />}
         {page === 'audit' && <><PageHead page="audit" title="Denetim" /><AuditScreen c={c} /></>}
+        {page === 'usage' && <><PageHead page="usage" sub="Vardiyada kim uygulamayı kullanıyor" /><UsageScreen c={c} /></>}
       </Shell>
       {!pv && can('bilgilendirmeler', 'view') && <UrgentPopup key={me.id} c={c} ann={ann} />}
       {e && (
