@@ -43,7 +43,10 @@ onburo-gorev/
     ├── package.json, next.config.js (empty), vercel.json
     ├── app/
     │   ├── layout.js, globals.css
-    │   ├── page.js               ← login, app state, task card, Mine / Shift / Requests / Unassigned / Report / Manage / TaskForm / Users
+    │   ├── page.js               ← app state (`Main`)
+    │   ├── login.js, common.js, data.js
+    │   ├── task.js, views.js, taskform.js
+    │   ├── manage.js, report.js, users.js
     │   ├── shell.js              ← sidebar + bottom bar, PAGES map, hash routing
     │   ├── ui.js                 ← icons, Modal, ask(), toast(), Menu, Field, DateInput, TimeInput, Segmented, states
     │   ├── checklist.js          ← sub-items list / editor, cash handover form
@@ -220,7 +223,6 @@ Severity is my judgement from the code. Items marked *verify* depend on settings
 - Reminders are email only (Resend) plus in-app banners and browser notifications that work only while a tab is open. No push.
 - Permanent task delete still exists (`Görevi sil`); only the audit log keeps a trace.
 - Every realtime change reloads each client's lists. Fine for this team size.
-- `page.js` is still the largest file (tasks, forms, users, reports) even though most other screens moved to their own modules.
 - Recurrence logic exists in two places: the client inserts today's task when saving a recurring definition and the cron does the same, with `occursOn` / `dueFor` shared from `lib/util.js`.
 - **No tests**, even for the riskiest pure logic (`occursOn`, `dueFor`, `zonedIso`, `parsePlan`, `parseBeo`, `dayStats`). `lib/shiftplan.js`, `lib/hotelimport.js`, `lib/hotelstats.js` are written as pure functions and are easy to test in Node.
 - Docs and SQL drift: `README.md` only covers v2; `schema.sql` stops at v28 + v40; migrations are not idempotent and not in `supabase/migrations`; v33–v38 add and v39 removes the training module, so they should be marked superseded; `meal_notes` and `beo_no` columns on `beo_groups` look unused.
@@ -246,7 +248,7 @@ Severity is my judgement from the code. Items marked *verify* depend on settings
 
 **Phase 2 — Product:** items from the open issues (#66, #41, #39), per-item numbers in the staff report with CSV export, push or WhatsApp reminders, receiver confirmation for cash handover.
 
-**Phase 3 — Maintainability:** split `page.js` further, move shared task-generation logic to one place, TypeScript, ESLint and CI, a few end-to-end tests of the main flows.
+**Phase 3 — Maintainability:** move shared task-generation logic to one place, TypeScript, ESLint and CI, a few end-to-end tests of the main flows.
 
 ## 13. Questions to settle
 
