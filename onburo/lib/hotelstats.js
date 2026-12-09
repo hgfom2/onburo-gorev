@@ -42,7 +42,7 @@ function groupsOf(all, date, defs = []) {
       .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
     const def = defs.filter(x => x.status !== 'cancelled' && x.agency && beoKey(x.agency) === beoKey(r.agency) && x.arrival <= r.departure && x.departure >= r.arrival)
       .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
-    const nm = def?.name || m?.name || vname(r.voucher);
+
     const sib = vname(r.voucher) ? null : named
   .filter(x => norm(x.agency) === norm(r.agency) && x.arrival <= r.departure && x.departure >= r.arrival)
   .sort((a, b) => gap(a.departure, r.departure) - gap(b.departure, r.departure) || gap(a.arrival, r.arrival) - gap(b.arrival, r.arrival))[0];
