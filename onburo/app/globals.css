@@ -14,6 +14,8 @@
   --fs-xs:12px;--fs-sm:13px;--fs:14px;--fs-md:15px;--fs-lg:17px;--fs-xl:22px;
   --h-ctl:36px;--h-sm:30px;
   --side-w:232px;--bottom-h:60px;
+  /* Vardiya renkleri: A sabah (deniz), B akşam (günbatımı), C gece. Durum renkleriyle karışmaz. */
+  --shA:#0b6b78;--shA-bg:#e2f4f6;--shB:#9b2d6b;--shB-bg:#fbe9f2;--shC:#3f3a9e;--shC-bg:#ecebfb;
 }
 /* Kullanıcı ayarları: açık zemin renkleri koyu tema kurallarından önce gelmeli */
 :root[data-bg="cream"]{--bg:#faf5e8}
@@ -31,6 +33,7 @@
     --new:#f2cd6b;--new-bg:#2c2510;
     --side:#0f1728;--brand:#24407c;
     --shadow:0 1px 2px rgba(0,0,0,.4);--shadow-lg:0 16px 40px rgba(0,0,0,.6);
+    --shA:#6fd3df;--shA-bg:#0f2a2e;--shB:#f08fc0;--shB-bg:#2d1424;--shC:#b3b0ff;--shC-bg:#1c1a3d;
     color-scheme:dark;
   }
 }
@@ -43,6 +46,7 @@
     --new:#f2cd6b;--new-bg:#2c2510;
     --side:#0f1728;--brand:#24407c;
     --shadow:0 1px 2px rgba(0,0,0,.4);--shadow-lg:0 16px 40px rgba(0,0,0,.6);
+    --shA:#6fd3df;--shA-bg:#0f2a2e;--shB:#f08fc0;--shB-bg:#2d1424;--shC:#b3b0ff;--shC-bg:#1c1a3d;
     color-scheme:dark;
 }
 :root[data-theme="light"]{color-scheme:light}
@@ -335,7 +339,7 @@ td.is-late{color:var(--late);font-weight:700}
   .topbar{display:flex;gap:var(--s3);align-items:center;padding:var(--s2) var(--s4);background:var(--side);border-bottom:1px solid var(--line)}
   .shell>main{margin:0 auto;max-width:860px;padding:var(--s4) var(--s4) calc(var(--bottom-h) + var(--s6) + env(safe-area-inset-bottom))}
   .bottombar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;inset:auto 0 0 0;background:var(--side);border-top:1px solid var(--line);padding:var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom));z-index:12}
-  .bottombar .navlink{flex-direction:column;justify-content:center;gap:2px;min-height:52px;font-size:11px;letter-spacing:-.01em;padding:0}
+  .bottombar .navlink{flex-direction:column;justify-content:center;gap:2px;min-height:52px;font-size:var(--fs-xs);letter-spacing:-.01em;padding:0}
   .bottombar .count{position:absolute;top:2px;left:calc(50% + 6px)}
   .sheetnav .navlink{min-height:44px}
   .toasts{left:var(--s4);right:var(--s4);bottom:calc(var(--bottom-h) + var(--s3) + env(safe-area-inset-bottom));width:auto;max-width:480px;margin:0 auto}
