@@ -39,8 +39,9 @@ export function parseReservations(sheets) {
   for (let r = t.row + 1; r <= t.last; r++) {
     const arrival = isoDate(g(r, 'Geliş')), departure = isoDate(g(r, 'Ayrılış'));
     if (!arrival || !departure) { if (text(g(r, 'Misafirler'))) skipped++; continue; } // toplam satırları
+    const project = text(g(r, 'Satış Projeleri'));
     rows.push({
-      room_no: text(g(r, 'Oda No')), agency: text(g(r, 'Acenta / Firma')), voucher: text(g(r, 'Voucher')),
+      room_no: text(g(r, 'Oda No')), agency: text(g(r, 'Acenta / Firma')), voucher: text(g(r, 'Voucher')) || (project.includes('//') ? project : ''),
       guests: text(g(r, 'Misafirler')), vip: text(g(r, 'VIP')), rooms: num(g(r, 'Oda')), arrival, departure,
       adults: num(g(r, 'Yetişkin')), children: num(g(r, 'TÇck')), rate_type: text(g(r, 'K.Şekli')),
       market: text(g(r, 'Market')), special: text(g(r, 'Özel Durumlar')), rez_id: text(g(r, 'Rez Id'))
