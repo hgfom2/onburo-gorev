@@ -1,5 +1,6 @@
 export const TZ = 'Europe/Nicosia'; // otel saati: Kıbrıs (kışın UTC+2, yazın UTC+3)
 export const SHIFT_END = { A: '16:00', B: '23:59', C: '08:00' };
+export const SHIFT_START = { A: '08:00', B: '16:00', C: '00:01' }; // C vardiyası görev gününün ertesi sabahı başlar
 
 export const todayStr = () => new Date().toLocaleDateString('sv-SE', { timeZone: TZ });
 export const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -45,6 +46,10 @@ export function zonedIso(date, time) {
 }
 // Şablondan üretilen görevin son teslim zamanı (Kıbrıs saati)
 export function dueFor(t, date) {
+  if (t.due_after_min) { // "vardiya başladıktan N dakika sonra"
+    const sd = t.shift === 'C' ? addDays(date, 1) : date;
+    return new Date(new Date(zonedIso(sd, SHIFT_START[t.shift])).getTime() + t.due_after_min * 60e3).toISOString();
+  }
   const time = (t.due_time || SHIFT_END[t.shift]).slice(0, 5);
   const day = t.shift === 'C' ? addDays(date, 1) : date; // C vardiyası ertesi sabah biter
   return zonedIso(day, time);

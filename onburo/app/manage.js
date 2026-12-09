@@ -94,7 +94,7 @@ export function Manage({ c }) {
           <div className="row" key={t.id}>
             <span className="dot" style={{ background: catColor(c.catList, t.category_id) }} />
             <div className="row-body"><div className="t">{t.title}{t.kind === 'cash_handover' && <span className="badge is-info">Kasa devri</span>}</div>
-              <div className="meta">{SHIFT_NAME(t.shift)} · {repeatText(t)} · Son saat: {(t.due_time || SHIFT_END[t.shift]).slice(0, 5)}{t.shift === 'C' ? ' (ertesi gün)' : ''} · {c.names[t.assignee] || 'Atanmamış'}</div></div>
+              <div className="meta">{SHIFT_NAME(t.shift)} · {repeatText(t)} · {t.due_after_min ? `Vardiya başladıktan ${t.due_after_min % 60 === 0 ? `${t.due_after_min / 60} sa` : `${t.due_after_min} dk`} sonra` : `Son saat: ${(t.due_time || SHIFT_END[t.shift]).slice(0, 5)}${t.shift === 'C' ? ' (ertesi gün)' : ''}`} · {c.names[t.assignee] || 'Atanmamış'}</div></div>
             <div className="acts">
               <button type="button" className="btn ghost sm" onClick={() => c.edit({ kind: 'tpl', data: t })}>Düzenle</button>
               <Menu label={`${t.title} işlemleri`} items={[{ label: 'Durdur', danger: true, onClick: () => stop(t) }]} />

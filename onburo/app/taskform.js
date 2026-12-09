@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { todayStr, addDays, SHIFT_END, NIGHT_END, shiftDateOf, timeOf, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, LEVELS, canTake, TEAMS, GROUPS } from '../lib/util';
+import { todayStr, addDays, SHIFT_END, NIGHT_END, shiftDateOf, timeOf, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, LEVELS, canTake, TEAMS, GROUPS, SHIFT_START } from '../lib/util';
 import { nowShift } from './handover';
 import { ItemsEditor } from './checklist';
 import { Field, Msg, toast, ask, errText, useModalClean, DateInput, TimeInput } from './ui';
@@ -17,6 +17,8 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
     shift: startShift, assignee: i.assignee || '',
     dmode: i.dmode || 'exact', due_local: i.due_at ? toLocalInput(i.due_at) : autoDue(startShift), due_pick: isNew ? 'auto' : 'manual', rel_n: i.rel_n || 2, rel_unit: i.rel_unit || 'saat',
     repeat: isTpl ? i.recurrence : 'none', weekdays: i.weekdays || [1, 2, 3, 4, 5, 6, 7], due_time: (i.due_time || '').slice(0, 5),
+    tmode: i.due_after_min ? 'after' : i.due_time ? 'time' : 'end', // tekrarlayan görevde bitiş: vardiya sonu / belirli saat / vardiya başladıktan sonra
+    after_n: i.due_after_min ? (i.due_after_min % 60 === 0 ? i.due_after_min / 60 : i.due_after_min) : 1, after_unit: i.due_after_min && i.due_after_min % 60 !== 0 ? 'dakika' : 'saat',
     kind: i.kind || 'normal', level: i.level || 1,
     audience: i.audience?.length ? i.audience : [], // boş = hepsi (tüm gruplar görür)
     shifts: [startShift], by: {} // yeni tekrarlayan görev: seçili vardiyalar ve her vardiyanın sorumlusu
@@ -61,7 +63,12 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
     if (f.repeat === 'weekly' && !wd.length) { setMsg('En az bir gün seçin.'); return; }
     if (multi && !f.shifts.length) { setMsg('En az bir vardiya seçin.'); return; }
     const NIGHT_MSG = 'C vardiyası ertesi gün 00:01-08:00 arasındadır; son saat 08:00\'i geçemez.';
-    if (recurring && f.due_time && shiftList.includes('C') && f.due_time > NIGHT_END) { setMsg(NIGHT_MSG); return; }
+    const afterMin = Math.round(Number(f.after_n) * (f.after_unit === 'saat' ? 60 : 1));
+    if (recurring && f.tmode === 'time' && !f.due_time) { setMsg('Son saati girin veya "Vardiya sonu" seçin.'); return; }
+    if (recurring && f.tmode === 'after' && !(afterMin >= 1 && afterMin <= 480)) { setMsg('Süre 1 dakika ile 8 saat (vardiya süresi) arasında olmalı.'); return; }
+    if (recurring && f.tmode === 'after' && shiftList.includes('C') && afterMin > 479) { setMsg(NIGHT_MSG); return; }
+    if (recurring && f.tmode === 'time' && shiftList.includes('C') && f.due_time > NIGHT_END) { setMsg(NIGHT_MSG); return; }
+    const dueCols = { due_time: f.tmode === 'time' ? f.due_time : null, due_after_min: f.tmode === 'after' ? afterMin : null };
     const cleanFor = s => (recurring && f.kind === 'normal' ? items.filter(x => x.label.trim()).map((x, n) => ({ label: x.label.trim(), assignee: x.by?.[s] || null, sort: n })) : []);
     const whoFor = s => (multi ? f.by[s] : f.assignee) || null;
     if (mgrOnly && shiftList.some(s => isRec(whoFor(s)) || cleanFor(s).some(x => isRec(x.assignee)))) { setMsg('Yönetim kategorisindeki görevler resepsiyonistlere atanamaz.'); return; }
@@ -74,13 +81,13 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
     };
     let error;
     if (isTpl) {
-      ({ error } = await supabase.from('templates').update({ ...base, recurrence: f.repeat, weekdays: wd, due_time: f.due_time || null }).eq('id', i.id));
+      ({ error } = await supabase.from('templates').update({ ...base, recurrence: f.repeat, weekdays: wd, ...dueCols }).eq('id', i.id));
       if (!error) error = await syncItems(i.id, cleanFor(f.shift));
     } else if (recurring) {
       const done = []; const today = todayStr();
       for (const s of f.shifts) { // her vardiya için ayrı tekrarlayan görev
         const row = mk(s, whoFor(s));
-        const { data, error: e1 } = await supabase.from('templates').insert({ ...row, recurrence: f.repeat, weekdays: wd, due_time: f.due_time || null }).select().single();
+        const { data, error: e1 } = await supabase.from('templates').insert({ ...row, recurrence: f.repeat, weekdays: wd, ...dueCols }).select().single();
         error = e1;
         if (!error) error = await syncItems(data.id, cleanFor(s)); // önce maddeler: bugünün görevi eklenince tetikleyici bunları kopyalar
         if (!error && occursOn(data, today)) error = (await supabase.from('tasks').insert({ ...row, due_date: today, due_at: dueFor(data, today), template_id: data.id })).error;
@@ -174,7 +181,21 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
       <fieldset>
         <legend>Son tarih</legend>
         {recurring ? (
-          <Field label="Son saat" optional hint={`Boş bırakılırsa vardiya sonu${shiftList.length === 1 ? `: ${SHIFT_END[shiftList[0]]}` : '; her vardiya kendi bitişinde'}.`}><TimeInput value={f.due_time} onChange={e => set('due_time', e.target.value)} /></Field>
+          <>
+            <div className="pills" role="group" aria-label="Bitiş türü">
+              <label className="pill"><input type="radio" name={`tmode-${mode}`} checked={f.tmode === 'end'} onChange={() => set('tmode', 'end')} />Vardiya sonu</label>
+              <label className="pill"><input type="radio" name={`tmode-${mode}`} checked={f.tmode === 'time'} onChange={() => set('tmode', 'time')} />Belirli saat</label>
+              <label className="pill"><input type="radio" name={`tmode-${mode}`} checked={f.tmode === 'after'} onChange={() => set('tmode', 'after')} />Vardiya başladıktan sonra</label>
+            </div>
+            {f.tmode === 'end' && <p className="hint">{shiftList.length === 1 ? `Vardiya bitişi: ${SHIFT_END[shiftList[0]]}` : 'Her vardiya kendi bitişinde'}.</p>}
+            {f.tmode === 'time' && <Field label="Son saat" required><TimeInput value={f.due_time} onChange={e => set('due_time', e.target.value)} /></Field>}
+            {f.tmode === 'after' && (
+              <Field label="Vardiya başladıktan en geç" hint={`Her vardiya kendi başlangıcına göre hesaplanır (${shiftList.map(s => `${s}: ${SHIFT_START[s]}`).join(', ')}). En fazla 8 saat.`}>
+                <div className="row"><input type="number" min="1" max="480" step="1" value={f.after_n} onChange={e => set('after_n', e.target.value)} aria-label="Süre" />
+                  <select value={f.after_unit} onChange={e => set('after_unit', e.target.value)} aria-label="Birim"><option value="saat">saat</option><option value="dakika">dakika</option></select></div>
+              </Field>
+            )}
+          </>
         ) : (<>
           <div className="pills" role="group" aria-label="Son tarih türü">
             <label className="pill"><input type="radio" name={`dmode-${mode}`} checked={f.dmode === 'exact'} onChange={() => set('dmode', 'exact')} />Tarih ve saat</label>

@@ -1838,3 +1838,6 @@ alter table tasks add column audience text[]
   check (audience is null or (cardinality(audience) > 0 and audience <@ array['resepsiyon','bellboy_buggy','rezidans']));
 alter table templates add column audience text[]
   check (audience is null or (cardinality(audience) > 0 and audience <@ array['resepsiyon','bellboy_buggy','rezidans']));
+
+-- v44: Tekrarlayan görevde "vardiya başladıktan N dakika sonra" bitiş süresi.
+alter table templates add column due_after_min int check (due_after_min is null or due_after_min between 1 and 480);
