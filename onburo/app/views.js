@@ -107,7 +107,7 @@ export function ShiftView({ c: base }) {
   const filtering = !!q || !!status;
   const fold = { key: date, force: !!q, closed: status === 'closed' }; // arama ve "Kapalı" filtresinde eşleşmeler gizli kalmasın
   return (<>
-    <PageHead page="shift" title="Vardiya Operasyonları">
+    <PageHead page="shift" title="Vardiya Görevleri">
       {c.isMgr && <a className="btn" href="#manage"><Icon name="manage" size={16} />Görev ekle</a>}
     </PageHead>
     {date === today && todayStr() !== today && <div className="notice">Gece vardiyası sürüyor: {fmtD(today)} tarihli C vardiyası görevleri bu günün altında listelenir.</div>}

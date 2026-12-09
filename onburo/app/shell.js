@@ -11,7 +11,7 @@ export const PAGES = {
   mine: { label: 'Görev Merkezim', short: 'Görevler', group: 'Günlük' },
   ops: { label: 'Operasyon Merkezi', short: 'Operasyon', group: 'Günlük' },
   bilgi: { label: 'Duyuru Merkezi', short: 'Duyuru', group: 'Günlük' },
-  shift: { label: 'Vardiya Operasyonları', short: 'Vardiya', group: 'Günlük' },
+  shift: { label: 'Vardiya Görevleri', short: 'Vardiya', group: 'Günlük' },
   plan: { label: 'Shift', short: 'Shift', group: 'Günlük' },
   handover: { label: 'Vardiya Devir Kayıtları', short: 'Devir', group: 'Günlük' },
   request: { label: 'Misafir Talep ve Takip', short: 'Talepler', group: 'Günlük' },
