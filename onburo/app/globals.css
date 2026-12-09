@@ -257,7 +257,7 @@ select.assign.is-empty{background:var(--late-bg);border-style:dashed;border-colo
 /* ---------- İki sütun: Görevlerim ---------- */
 .split{display:grid;grid-template-columns:minmax(0,1fr);gap:0 var(--s5)}
 .split-side{order:-1}
-@media (min-width:1200px){
+@media (min-width:900px){
   .split{grid-template-columns:minmax(0,1fr) 300px;align-items:start}
   .split-side{order:0;grid-column:2}
 }

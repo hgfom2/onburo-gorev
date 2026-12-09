@@ -1826,3 +1826,15 @@ revoke execute on function touch_presence() from public, anon;
 grant execute on function touch_presence() to authenticated;
 
 commit;
+
+-- v43: Görev görünürlüğü (hangi gruplar görsün) ve yeni kullanıcı grubu "Bellcaptain".
+alter table profiles drop constraint profiles_user_group_check;
+alter table profiles add constraint profiles_user_group_check
+  check (user_group in ('admin','manager','supervisor','receptionist','santralist','rezidans','bellboy','bellcaptain','buggy','trainee'));
+alter table role_permissions drop constraint role_permissions_user_group_check;
+alter table role_permissions add constraint role_permissions_user_group_check
+  check (user_group in ('supervisor','receptionist','santralist','rezidans','bellboy','bellcaptain','buggy','trainee'));
+alter table tasks add column audience text[]
+  check (audience is null or (cardinality(audience) > 0 and audience <@ array['resepsiyon','bellboy_buggy','rezidans']));
+alter table templates add column audience text[]
+  check (audience is null or (cardinality(audience) > 0 and audience <@ array['resepsiyon','bellboy_buggy','rezidans']));

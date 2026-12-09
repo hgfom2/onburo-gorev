@@ -59,9 +59,19 @@ export const GROUPS = {
   santralist: { label: 'Santralist', role: 'receptionist', power: 2 },
   rezidans: { label: 'Rezidans', role: 'receptionist', power: 2 },
   bellboy: { label: 'Bellboy', role: 'receptionist', power: 2 },
+  bellcaptain: { label: 'Bellcaptain', role: 'receptionist', power: 3 },
   buggy: { label: 'Buggy Driver', role: 'receptionist', power: 2 },
   trainee: { label: 'Trainee', role: 'receptionist', power: 1 }
 };
+// Görev görünürlüğü için ekipler: görevin `audience` alanı boşsa (null) herkes görür; doluysa yalnızca seçili ekipler.
+// Yönetici, Manager ve Süpervizör her zaman tüm görevleri görür.
+export const TEAMS = {
+  resepsiyon: { label: 'Resepsiyon grubu', groups: ['receptionist', 'santralist', 'trainee'] },
+  bellboy_buggy: { label: 'Bellboy-Buggy grubu', groups: ['bellboy', 'buggy', 'bellcaptain'] },
+  rezidans: { label: 'Rezidans grubu', groups: ['rezidans'] }
+};
+export const teamOf = g => Object.keys(TEAMS).find(k => TEAMS[k].groups.includes(g));
+export const seesTask = (p, t) => !t.audience?.length || p?.role === 'admin' || p?.role === 'supervisor' || t.assignee === p?.id || t.audience.includes(teamOf(p?.user_group));
 export const LEVELS = { 1: '1 · Basit', 2: '2 · Kolay', 3: '3 · Orta', 4: '4 · Zor', 5: '5 · En zor' };
 export const powerOf = p => (!p ? 0 : p.role === 'admin' || p.role === 'supervisor' ? 5 : p.power ?? 3);
 export const canTake = (p, level) => powerOf(p) >= (level || 1);

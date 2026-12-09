@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { seesTask } from '../lib/util';
 import { PAGES } from './shell';
 import { Loading, LoadError } from './ui';
 
@@ -47,7 +48,8 @@ export function Loaded({ s, children, rows }) {
 export function useTaskScreen(base, load, deps) {
   const s = useLoad(load, base.ver, deps);
   // Veritabanı yöneticiye her şeyi verir; önizlemede yönetim kategorisi ayrıca gizlenir
-  const tasks = base.preview && !base.isMgr ? s.data.filter(t => !base.catList.find(k => k.id === t.category_id)?.mgr_only) : s.data;
+  const seen = s.data.filter(t => seesTask(base.me, t)); // ekip bazlı görünürlük (audience)
+  const tasks = base.preview && !base.isMgr ? seen.filter(t => !base.catList.find(k => k.id === t.category_id)?.mgr_only) : seen;
   const [noteCounts, setNoteCounts] = useState({});
   const ids = tasks.map(t => t.id).join(',');
   useEffect(() => {
