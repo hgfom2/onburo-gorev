@@ -349,6 +349,8 @@ td.is-late{color:var(--late);font-weight:700}
   .shell>main{margin:0 auto;max-width:860px;padding:var(--s4) var(--s4) calc(var(--bottom-h) + var(--s6) + env(safe-area-inset-bottom))}
   .bottombar{display:grid;grid-template-columns:repeat(var(--tabs,6),minmax(0,1fr));position:fixed;inset:auto 0 0 0;background:var(--side);border-top:1px solid var(--line);padding:var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom));z-index:12}
   .bottombar .navlink{flex-direction:column;justify-content:center;gap:2px;min-height:52px;font-size:var(--fs-xs);letter-spacing:-.01em;padding:0}
+  .bottombar .navlink{min-width:0}
+  .bottombar .navlink span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} /* büyük yazıda dar hücre taşmasın */
   .bottombar .count{position:absolute;top:2px;left:calc(50% + 6px)}
   .sheetnav .navlink{min-height:44px}
   .toasts{left:var(--s4);right:var(--s4);bottom:calc(var(--bottom-h) + var(--s3) + env(safe-area-inset-bottom));width:auto;max-width:480px;margin:0 auto}

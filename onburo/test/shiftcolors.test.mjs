@@ -58,3 +58,8 @@ test('alt çubuk ızgarası sekme sayısına uyar', () => {
 test('geciken görev hafif zemin alır', () => {
   assert.ok(block('.task.late{').includes('background:var(--late-bg)'), 'geciken görevde zemin yok');
 });
+
+test('alt çubuk etiketi dar hücrede taşmaz, kısalır', () => {
+  const rule = block('.bottombar .navlink span{');
+  assert.ok(rule.includes('text-overflow:ellipsis') && rule.includes('overflow:hidden'), 'etiket taşabilir');
+});
