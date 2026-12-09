@@ -11,7 +11,7 @@ import { Task, Sections, ShiftGroups } from './task';
 
 /* ---------- Ekranlar ---------- */
 /* Geniş ekranda yan sütun açık, dar ekranda kapalı başlar */
-const isWide = () => typeof window !== 'undefined' && window.matchMedia('(min-width:1200px)').matches;
+const isWide = () => typeof window !== 'undefined' && window.matchMedia('(min-width:900px)').matches;
 /* Görevlerim yanında: açık takip görevleri (tüm vardiyalar için) */
 function FollowBanner({ c }) {
   const mt = c.catList.find(k => k.name === 'Misafir&Takip')?.id;
@@ -122,6 +122,8 @@ export function ShiftView({ c: base }) {
       <SearchBox value={find} onChange={setFind} label="Görev veya kişi ara" />
       <Segmented label="Durum" value={status} onChange={setStatus} options={[['', 'Hepsi'], ['open', 'Açık'], ['closed', 'Kapalı']]} />
     </div>
+    <div className="split">
+      <div className="split-main">
     <Loaded s={s}>
       {total + cancelledN > 0 && (
         <div className="summary">
@@ -136,6 +138,12 @@ export function ShiftView({ c: base }) {
         : <Empty title="Bu gün için görev yok">Başka bir tarih veya vardiya seçebilirsiniz.</Empty>)}
       <ShiftGroups list={day} c={c} who now={date === today ? nowShift() : null} fold={fold} />
     </Loaded>
+      </div>
+      <aside className="split-side" aria-label="Devir ve takip özeti">
+        <HandoverBanner c={base} open={isWide()} />
+        <FollowBanner c={base} />
+      </aside>
+    </div>
   </>);
 }
 /* Resepsiyonist: yönetime talep / misafir takibi görevi girer. Yalnızca "Misafir&Takip" kategorisi; vardiya ve gün otomatik */

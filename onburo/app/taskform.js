@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useRef } from 'react';
 import { supabase } from '../lib/supabase';
-import { todayStr, addDays, SHIFT_END, NIGHT_END, shiftDateOf, timeOf, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, LEVELS, canTake } from '../lib/util';
+import { todayStr, addDays, SHIFT_END, NIGHT_END, shiftDateOf, timeOf, fmtDT, toLocalInput, occursOn, dueFor, zonedIso, LEVELS, canTake, TEAMS, GROUPS } from '../lib/util';
 import { nowShift } from './handover';
 import { ItemsEditor } from './checklist';
 import { Field, Msg, toast, ask, errText, useModalClean, DateInput, TimeInput } from './ui';
@@ -18,6 +18,7 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
     dmode: i.dmode || 'exact', due_local: i.due_at ? toLocalInput(i.due_at) : autoDue(startShift), due_pick: isNew ? 'auto' : 'manual', rel_n: i.rel_n || 2, rel_unit: i.rel_unit || 'saat',
     repeat: isTpl ? i.recurrence : 'none', weekdays: i.weekdays || [1, 2, 3, 4, 5, 6, 7], due_time: (i.due_time || '').slice(0, 5),
     kind: i.kind || 'normal', level: i.level || 1,
+    audience: i.audience?.length ? i.audience : [], // boş = hepsi (tüm gruplar görür)
     shifts: [startShift], by: {} // yeni tekrarlayan görev: seçili vardiyalar ve her vardiyanın sorumlusu
   });
   const [msg, setMsg] = useState('');
@@ -54,7 +55,7 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
   };
   const persist = async () => {
     if (!f.title.trim()) { setMsg('Görev başlığını yazın.'); return; }
-    const mk = (s, who) => ({ title: f.title.trim(), description: f.description || null, category_id: f.category_id || null, shift: s, assignee: who || null, kind: f.kind, level: Number(f.level) });
+    const mk = (s, who) => ({ title: f.title.trim(), description: f.description || null, category_id: f.category_id || null, shift: s, assignee: who || null, kind: f.kind, level: Number(f.level), audience: f.audience.length ? f.audience : null });
     const base = mk(f.shift, f.assignee);
     const wd = f.repeat === 'weekly' ? f.weekdays : [1, 2, 3, 4, 5, 6, 7];
     if (f.repeat === 'weekly' && !wd.length) { setMsg('En az bir gün seçin.'); return; }
@@ -129,6 +130,18 @@ export function TaskForm({ mode, initial, c, onSaved, onCancel, onPreset }) {
           <Field label="Görev derecesi" hint="1 basit, 5 en zor. Rol gücü bu dereceden düşük olan kişi görevi yapamaz."><select value={f.level} onChange={e => set('level', Number(e.target.value))}>{Object.entries(LEVELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>
           {(isNew || isTpl) && <Field label="Tür"><select value={f.kind} onChange={e => set('kind', e.target.value)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
           {(isNew || isTpl) && <Field label="Tekrar"><select value={f.repeat} onChange={e => set('repeat', e.target.value)}>{Object.entries(REPEATS).filter(([k]) => !(isTpl && k === 'none')).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field>}
+        </div>
+        <div className="field">
+          <span className="label">Görevi hangi gruplar görsün?</span>
+          <div className="pills" role="group" aria-label="Görünürlük">
+            <label className="pill"><input type="checkbox" checked={!f.audience.length} onChange={() => set('audience', [])} />Hepsi</label>
+            {Object.entries(TEAMS).map(([k, t]) => (
+              <label key={k} className="pill" title={t.groups.map(g => GROUPS[g].label).join(', ')}>
+                <input type="checkbox" checked={f.audience.includes(k)} onChange={() => set('audience', f.audience.includes(k) ? f.audience.filter(x => x !== k) : [...f.audience, k])} />{t.label}
+              </label>
+            ))}
+          </div>
+          <span className="hint">Yönetici, Manager ve Süpervizör tüm görevleri görür. Göreve atanan kişi, grubu seçili olmasa da görevi görür.</span>
         </div>
         {f.repeat === 'weekly' && <div className="field"><span className="label">Günler</span><div className="pills" role="group" aria-label="Günler">{DAYS.map((d, n) => <label key={d} className="pill"><input type="checkbox" checked={f.weekdays.includes(n + 1)} onChange={e => set('weekdays', e.target.checked ? [...f.weekdays, n + 1] : f.weekdays.filter(x => x !== n + 1))} />{d}</label>)}</div></div>}
         {f.kind === 'cash_handover' && <div className="notice">Kasa devri tamamlanırken kasayı devreden, kasayı alan ve kasa raporu fotoğrafı zorunludur.</div>}
