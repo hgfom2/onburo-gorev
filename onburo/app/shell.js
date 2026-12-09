@@ -60,6 +60,7 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
   useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
 
   const keys = Object.keys(PAGES).filter(k => allowed(k, isMgr, isAdmin, can));
+  const tabs = BOTTOM.filter(k => keys.includes(k));
   const link = (k, short) => (
     <a key={k} href={`#${k}`} className="navlink" aria-current={page === k ? 'page' : undefined} onClick={() => setMenu(false)}>
       <Icon name={k} />
@@ -94,8 +95,8 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
         <div><b>Grand Sapphire</b><span>{userName}</span>{now}</div>
       </header>
       <main id="icerik" tabIndex={-1}>{children}</main>
-      <nav className="bottombar" aria-label="Hızlı menü">
-        {BOTTOM.filter(k => keys.includes(k)).map(k => link(k, true))}
+      <nav className="bottombar" aria-label="Hızlı menü" style={{ '--tabs': tabs.length + 1 }}>
+        {tabs.map(k => link(k, true))}
         <button type="button" className="navlink" aria-haspopup="dialog" aria-current={BOTTOM.includes(page) ? undefined : 'page'} onClick={() => setMenu(true)}>
           <Icon name="menu" /><span>Menü</span>
           {isMgr && unCount > 0 && <span className="count" aria-hidden="true">{unCount}</span>}

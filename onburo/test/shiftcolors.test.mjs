@@ -49,3 +49,12 @@ test('alt çubuk yazısı sabit 11px değil', () => {
   const rule = block('.bottombar .navlink{');
   assert.ok(!/font-size:11px/.test(rule), 'sabit 11px kaldı');
 });
+
+test('alt çubuk ızgarası sekme sayısına uyar', () => {
+  const rule = block('.bottombar{display:grid');
+  assert.ok(rule.includes('repeat(var(--tabs,6)'), 'sabit sütun sayısı kaldı');
+});
+
+test('geciken görev hafif zemin alır', () => {
+  assert.ok(block('.task.late{').includes('background:var(--late-bg)'), 'geciken görevde zemin yok');
+});
