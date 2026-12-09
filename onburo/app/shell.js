@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { Icon, Modal } from './ui';
 import { pageVisible } from './perms';
+import { nowShift } from './handover';
+import { SHIFT_NAME } from './common';
 
 // Sayfa listesi tek yerde: ad, kısa ad (alt çubuk), bölüm ve gereken yetki
 export const PAGES = {
@@ -39,8 +41,21 @@ export function useHashPage() {
   return page;
 }
 
+/* Anlık vardiya (Kıbrıs saati): <html data-shift> ile CSS'e taşınır; sekme açık kalırsa dakikada bir yenilenir */
+function useNowShift() {
+  const [shift, setShift] = useState(nowShift);
+  useEffect(() => {
+    const id = setInterval(() => setShift(nowShift()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  useEffect(() => { document.documentElement.dataset.shift = shift; }, [shift]);
+  return shift;
+}
+
 export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, annCount, onSignOut, children }) {
   const [menu, setMenu] = useState(false);
+  const shift = useNowShift();
+  const now = <div className="shnow" data-shift={shift}><i className="shbadge" aria-hidden="true">{shift}</i>{SHIFT_NAME(shift)}</div>;
   useEffect(() => { setMenu(false); }, [page]);
   useEffect(() => { document.title = `${PAGES[page].label} · Önbüro Görevler`; }, [page]);
 
@@ -70,13 +85,13 @@ export function Shell({ page, isMgr, isAdmin, can, userName, roleName, unCount, 
     <div className="shell">
       <a className="skip" href="#icerik" onClick={e => { e.preventDefault(); document.getElementById('icerik').focus(); }}>İçeriğe geç</a>
       <aside className="sidebar">
-        <div className="brand"><span className="logo" aria-hidden="true">GS</span><div><b>Grand Sapphire</b><span>Önbüro Görevler</span></div></div>
+        <div className="brand"><span className="logo" aria-hidden="true">GS</span><div><b>Grand Sapphire</b><span>Önbüro Görevler</span>{now}</div></div>
         <nav aria-label="Ana menü">{sections}</nav>
         {user}
       </aside>
       <header className="topbar">
         <span className="logo" aria-hidden="true">GS</span>
-        <div><b>Grand Sapphire</b><span>{userName}</span></div>
+        <div><b>Grand Sapphire</b><span>{userName}</span>{now}</div>
       </header>
       <main id="icerik" tabIndex={-1}>{children}</main>
       <nav className="bottombar" aria-label="Hızlı menü">

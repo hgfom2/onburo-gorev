@@ -204,7 +204,8 @@ progress::-moz-progress-bar{background:var(--ok)}
 [data-shift="A"]{--sh:var(--shA);--sh-bg:var(--shA-bg)}
 [data-shift="B"]{--sh:var(--shB);--sh-bg:var(--shB-bg)}
 [data-shift="C"]{--sh:var(--shC);--sh-bg:var(--shC-bg)}
-.shbadge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;background:var(--sh-bg,var(--surface2));color:var(--sh,var(--mute));font-size:var(--fs-sm);font-weight:700;line-height:1;white-space:nowrap}
+.shbadge{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;background:var(--sh-bg,var(--surface2));color:var(--sh,var(--mute));font-size:var(--fs-sm);font-weight:700;line-height:1;white-space:nowrap;font-style:normal}
+.shnow{display:flex;align-items:center;gap:var(--s1);margin-top:2px;font-size:var(--fs-xs);color:var(--sh,var(--mute));font-weight:600}
 .shbadge.now{min-width:0;padding:0 8px;font-size:var(--fs-xs);box-shadow:inset 0 0 0 1px var(--sh)}
 .shiftblock[data-shift]>h2{border-left:4px solid var(--sh);padding-left:var(--s3);color:var(--sh)}
 .shiftblock[data-shift]>h2 .meta{color:var(--mute)}
@@ -344,7 +345,7 @@ td.is-late{color:var(--late);font-weight:700}
 /* ---------- Tablet ve telefon: üst başlık + alt sekme çubuğu ---------- */
 @media (max-width:999px){
   .sidebar{display:none}
-  .topbar{display:flex;gap:var(--s3);align-items:center;padding:var(--s2) var(--s4);background:var(--side);border-bottom:1px solid var(--line)}
+  .topbar{display:flex;gap:var(--s3);align-items:center;padding:var(--s2) var(--s4);background:var(--side);border-bottom:3px solid var(--sh,var(--line))}
   .shell>main{margin:0 auto;max-width:860px;padding:var(--s4) var(--s4) calc(var(--bottom-h) + var(--s6) + env(safe-area-inset-bottom))}
   .bottombar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));position:fixed;inset:auto 0 0 0;background:var(--side);border-top:1px solid var(--line);padding:var(--s1) var(--s1) calc(var(--s1) + env(safe-area-inset-bottom));z-index:12}
   .bottombar .navlink{flex-direction:column;justify-content:center;gap:2px;min-height:52px;font-size:var(--fs-xs);letter-spacing:-.01em;padding:0}
