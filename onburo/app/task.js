@@ -47,8 +47,9 @@ export function Task({ t, c, who, showCat, inShift, fold }) {
           {lvl > 1 && <span className="badge" title={`Görev derecesi ${lvl} (1 basit, 5 en zor)`}>Derece {lvl}</span>}
           {cash && <span className="badge is-info">Kasa devri</span>}
           {t.auto_assigned && t.assignee && !cancelled && <span className="badge" title="Shift planına göre otomatik atandı. Elle değiştirirseniz işaret kalkar ve plan bu göreve bir daha dokunmaz.">Plana göre</span>}
+          {!follow && !inShift && <span className="shbadge" data-shift={t.shift} title={SHIFT_NAME(t.shift)}>{t.shift}</span>}
           <span className="meta">
-            {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `${inShift ? '' : `${SHIFT_NAME(t.shift)} · `}Son: ${due}`}
+            {follow ? `Takip · ${fmtD(t.due_date)} – ${fmtD(t.due_at ? dateOf(t.due_at) : t.due_date)}` : `Son: ${due}`}
           </span>
           {showCat && cat && <span className="meta"><span className="dot" style={{ background: catColor(c.catList, cat.id) }} />{cat.name}</span>}
           {hasItems && !fold && <span className="meta progress-text">{items.length - left}/{items.length} madde</span>}
@@ -149,8 +150,8 @@ export function ShiftGroups({ list, c, who, now, fold }) {
   return Object.keys(SHIFTS).map(s => {
     const l = list.filter(t => t.shift === s);
     return l.length > 0 && (
-      <section key={s} className="shiftblock">
-        <h2>{SHIFT_NAME(s)} <span className="meta">{s === 'C' ? 'gece: ertesi gün 00:01–08:00' : SHIFTS[s].split('(')[1].slice(0, -1)}</span>{now === s && <span className="badge is-info">Şu an</span>}</h2>
+      <section key={s} className="shiftblock" data-shift={s}>
+        <h2><span className="shbadge" aria-hidden="true">{s}</span>{SHIFT_NAME(s)} <span className="meta">{s === 'C' ? 'gece: ertesi gün 00:01–08:00' : SHIFTS[s].split('(')[1].slice(0, -1)}</span>{now === s && <span className="shbadge now">Şu an</span>}</h2>
         <Sections list={l} c={c} who={who} inShift fold={fold} />
       </section>
     );
