@@ -143,7 +143,7 @@ Module permissions (`role_permissions`, group × module → view / add / edit / 
 | mine | Görev Merkezim | everyone; also tasks where only a sub-item is assigned, plus open follow-ups and handover side cards |
 | ops | Operasyon Merkezi | everyone (data from Weekly Setup) |
 | bilgi | Duyuru Merkezi | per permission |
-| shift | Vardiya Operasyonları | everyone |
+| shift | Vardiya Görevleri | everyone |
 | plan | Shift | everyone read; managers import / configure |
 | handover | Vardiya Devir Kayıtları | everyone |
 | request | Misafir Talep ve Takip | everyone (creates Misafir&Takip tasks) |
